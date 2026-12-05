@@ -1061,7 +1061,18 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
               foregroundColor: Colors.white,
               padding: EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
             ),
-            onPressed: onPressed,
+            // Filling in the project address field (right above this
+            // button) gives it keyboard focus, and clicking a button
+            // doesn't move focus away in Flutter -- so without this,
+            // arrow-key scrolling stays stuck on the address field (moving
+            // its text cursor) instead of scrolling the page, for the rest
+            // of the session. Reclaim the page's scroll focus right when
+            // an auto-fill button is pressed, so it's restored once any
+            // drawing dialog this opens is closed too.
+            onPressed: () {
+              widget.scrollFocusNode.requestFocus();
+              onPressed();
+            },
           ),
           SizedBox(width: 10.0),
           // Show loading indicator when fetching
