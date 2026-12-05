@@ -10,8 +10,8 @@ answers = [
 
 answerLeadingHeader = 'Comfort:'
 domain = ''
-autoFillEnabled = false
-buttonText = ''
+autoFillEnabled = true
+buttonText = 'Comfort Level'
 instructionsMarkdown = '''
 * Click on the link for the Regional Transportation Commission of Washoe Bike Level of Traffic Stress tool, [available here](https://regional-transportation-commission-washoe-open-data-rtcwashoe.hub.arcgis.com/apps/90d59174776548de99c886417492cf44/explore).
 * Click the map layers icon on the left side of the screen and ensure that only Bike Level of Traffic Stress (BLTS) is visible.

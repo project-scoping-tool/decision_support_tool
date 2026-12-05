@@ -91,6 +91,7 @@ flutter:
     - assets/data/nevada_land_use_diversity.json
     - assets/data/nevada_activity_density.json
     - assets/data/nevada_walkability_index.json
+    - assets/data/comfort_level.json
     - assets/images/roadmap.png
 
   # An image asset can refer to one or more resolution-specific "variants", see

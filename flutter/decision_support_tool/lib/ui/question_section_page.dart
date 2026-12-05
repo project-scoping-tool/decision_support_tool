@@ -41,6 +41,10 @@ import 'package:decision_support_tool/ui/activity_density_map_widget.dart';
 import 'package:decision_support_tool/services/walkability_index_drawing_service.dart';
 import 'package:decision_support_tool/ui/walkability_index_drawing_widget.dart';
 import 'package:decision_support_tool/ui/walkability_index_map_widget.dart';
+import 'package:decision_support_tool/services/comfort_level_drawing_service.dart';
+import 'package:decision_support_tool/services/comfort_level_answer_matcher.dart';
+import 'package:decision_support_tool/ui/comfort_level_drawing_widget.dart';
+import 'package:decision_support_tool/ui/comfort_level_map_widget.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
@@ -56,7 +60,8 @@ class BicycleCrashMapData {
   final int crashCount;
   final double density;
   final double areaSqMiles;
-  final List<List<double>>? drawnPolygon; // Store the drawn project-area polygon
+  final List<List<double>>?
+  drawnPolygon; // Store the drawn project-area polygon
 
   BicycleCrashMapData({
     required this.lon,
@@ -152,6 +157,9 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
 
   /// Store the last walkability drawing result for map display
   WalkabilityIndexDrawingResult? _lastWalkabilityResult;
+
+  /// Store the last comfort-level drawing result for map display
+  ComfortLevelDrawingResult? _lastComfortLevelResult;
 
   /// Saved project area polygon shared across all drawing-based questions.
   /// Set after the first successful polygon calculation and offered for reuse
@@ -1007,11 +1015,17 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
         onPressed = () => _openActivityDensityDrawing(questionIndex);
         break;
 
-      // case 'Walkability Index': // S2-Q1
-      //   buttonText = 'Draw Area & Calculate Walkability Score';
-      //   buttonIcon = Icons.directions_walk;
-      //   onPressed = () => _openWalkabilityDrawing(questionIndex);
-      //   break;
+      case 'Walkability Index': // S2-Q1
+        buttonText = 'Draw Area & Calculate Walkability Score';
+        buttonIcon = Icons.directions_walk;
+        onPressed = () => _openWalkabilityDrawing(questionIndex);
+        break;
+
+      case 'Comfort Level': // S2-Q2
+        buttonText = 'Draw Area & Calculate Comfort Level';
+        buttonIcon = Icons.signpost;
+        onPressed = () => _openComfortLevelDrawing(questionIndex);
+        break;
 
       default:
         debugPrint(
@@ -1837,6 +1851,135 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
               result: result,
             ),
         buildMapWidget: (mapData) => WalkabilityIndexMapWidget(
+          lat: mapData.lat,
+          lon: mapData.lon,
+          matchedAddress: mapData.matchedAddress,
+          result: mapData.result,
+        ),
+      ),
+    );
+  }
+
+  /// Opens the polygon-drawing dialog for the comfort-level question.
+  Future<void> _openComfortLevelDrawing(int questionIndex) async {
+    try {
+      final address = _projectAddressController.text.trim();
+      if (address.isEmpty) {
+        _showErrorDialog('Please enter a project address first.');
+        return;
+      }
+      _viewModel.setFetchingParksData(true);
+      final (:lon, :lat) = await _geocodeAddress(address);
+      _viewModel.setFetchingParksData(false);
+      final initialPoints = await _askReuseOrDraw(lat: lat, lon: lon);
+      await showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => ComfortLevelDrawingWidget(
+          lat: lat,
+          lon: lon,
+          matchedAddress: address,
+          initialPoints: initialPoints,
+          onPolygonSaved: (pts) => setState(() => _savedProjectPolygon = pts),
+          onCalculationComplete: (result) {
+            _handleComfortLevelResult(result, questionIndex);
+          },
+        ),
+      );
+    } catch (e) {
+      _viewModel.setFetchingParksData(false);
+      _showErrorDialog('Error: $e');
+    }
+  }
+
+  /// Handles the result from comfort-level drawing and auto-fills the answer.
+  void _handleComfortLevelResult(
+    ComfortLevelDrawingResult result,
+    int questionIndex,
+  ) {
+    _lastComfortLevelResult = result;
+    final questionInfo = _questionInfos[questionIndex];
+    final answerIndex = ComfortLevelAnswerMatcher.matchIndex(
+      questionInfo.answers,
+      result.roundedLevel,
+    );
+    if (answerIndex != -1) {
+      _viewModel.selectAnswer(questionIndex, answerIndex);
+      _showComfortLevelResultDialog(
+        questionInfo.answers[answerIndex].text,
+        result.matchedAddress,
+        result.matchedRoads.length,
+        result.averageLevel,
+        result.roundedLevel,
+        result.usedNearestFallback,
+      );
+    } else {
+      _showErrorDialog('Could not match comfort level: ${result.roundedLevel}');
+    }
+  }
+
+  /// Shows the comfort-level result dialog.
+  void _showComfortLevelResultDialog(
+    String answer,
+    String matchedAddress,
+    int roadCount,
+    double averageLevel,
+    int roundedLevel,
+    bool usedNearestFallback,
+  ) {
+    showAutoFillResultDialog(
+      context: context,
+      screenWidth: _screenWidth,
+      matchedAddress: matchedAddress,
+      answer: answer,
+      config: AutoFillDialogConfig(
+        titleText: 'Comfort Level Results',
+        foundLabel: 'Collector/Arterial Roadway(s) Used:',
+        foundValueText:
+            '$roadCount road segment(s) ${usedNearestFallback ? "(nearest outside the drawn area)" : "found in the drawn area"}\n'
+            'Average level: ${averageLevel.toStringAsFixed(2)}\n'
+            'Rounded level: $roundedLevel',
+        foundIcon: Icons.signpost,
+        dataSourceText:
+            'Source: RTC Southern Nevada Level of Comfort / '
+            'RTC Washoe Bike Level of Traffic Stress (BLTS)',
+        onViewMap: _showComfortLevelResultMap,
+        foundIconColor: Colors.teal[700],
+      ),
+    );
+  }
+
+  /// Shows the comfort-level result map.
+  Future<void> _showComfortLevelResultMap() async {
+    if (_lastComfortLevelResult == null) {
+      _showErrorDialog('No comfort-level data available to display.');
+      return;
+    }
+    final result = _lastComfortLevelResult!;
+    await showAutoFillMapDialog(
+      context: context,
+      showErrorDialog: _showErrorDialog,
+      config: AutoFillMapDialogConfig(
+        lastResult: result,
+        noDataMessage: 'No comfort-level data available to display map.',
+        loadingMessage: 'Loading comfort level map…',
+        getLon: (r) => r.lon,
+        getLat: (r) => r.lat,
+        getMatchedAddress: (r) => r.matchedAddress,
+        getLayerId: (r) => 0,
+        fetchMapData:
+            ({
+              required double lon,
+              required double lat,
+              required String matchedAddress,
+              required int layerId,
+            }) async => ComfortLevelMapData(
+              lon: result.lon,
+              lat: result.lat,
+              matchedAddress: result.matchedAddress,
+              result: result,
+            ),
+        buildMapWidget: (mapData) => ComfortLevelMapWidget(
           lat: mapData.lat,
           lon: mapData.lon,
           matchedAddress: mapData.matchedAddress,

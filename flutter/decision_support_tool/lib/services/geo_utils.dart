@@ -124,6 +124,51 @@ class GeoUtils {
     return distanceMilesToPolyline(lon, lat, closed);
   }
 
+  /// True if any vertex of [polyline] falls inside [polygon], or any
+  /// segment of [polyline] crosses any edge of [polygon]. [polygon]
+  /// should be closed (first point == last point); [polyline] need not
+  /// be. Used to find road segments that pass through a drawn project
+  /// area, the polyline analogue of the polygon-vs-polygon intersection
+  /// test the app's region-based drawing services already use.
+  static bool polylineIntersectsPolygon(
+    List<List<double>> polyline,
+    List<List<double>> polygon,
+  ) {
+    for (final p in polyline) {
+      if (pointInPolygon(p[0], p[1], polygon)) return true;
+    }
+    for (int i = 0; i < polyline.length - 1; i++) {
+      for (int j = 0; j < polygon.length - 1; j++) {
+        if (_segmentsIntersect(
+          polyline[i],
+          polyline[i + 1],
+          polygon[j],
+          polygon[j + 1],
+        )) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  static bool _segmentsIntersect(
+    List<double> p1,
+    List<double> p2,
+    List<double> p3,
+    List<double> p4,
+  ) {
+    final d1 = _crossProduct(p3, p4, p1);
+    final d2 = _crossProduct(p3, p4, p2);
+    final d3 = _crossProduct(p1, p2, p3);
+    final d4 = _crossProduct(p1, p2, p4);
+    return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) &&
+        ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+  }
+
+  static double _crossProduct(List<double> o, List<double> a, List<double> b) =>
+      (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+
   /// Sutherland-Hodgman clip of [subject] by convex polygon [clip].
   static List<List<double>> clipPolygon(
     List<List<double>> subject,

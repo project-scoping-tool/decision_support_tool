@@ -57,6 +57,7 @@ data_processing/
   Q10_bus_stops/                # Bus Stops                -> clark_county_bus_stops.json
   Q11_bike_lanes/               # Bike Lanes               -> clark_county_bike_lanes.json
   S2Q1_walkability_index/      # National Walkability Index -> nevada_walkability_index.json
+  S2Q2_comfort_level/          # Comfort Level                -> comfort_level.json
 
   Crashes_Procress_23/         # Pedestrian/Bicycle Crash - already local, predates this migration
   Crashes_Procress_24/         # Pedestrian/Bicycle Crash - already local, predates this migration

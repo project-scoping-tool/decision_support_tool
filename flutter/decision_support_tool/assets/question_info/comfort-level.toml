@@ -10,8 +10,8 @@ answers = [
 
 answerLeadingHeader = 'Comfort:'
 domain = ''
-autoFillEnabled = false
-buttonText = ''
+autoFillEnabled = true
+buttonText = 'Comfort Level'
 instructionsMarkdown = '''
 * Open the Existing Level of Comfort for bicycling map tool from the Regional Transportation Commission Regional Bicycle and Pedestrian Plan, [available here](https://rtcsnv.maps.arcgis.com/apps/instant/atlas/index.html?appid=5dc8ccfc889447b7bbc16adaf47380c8&webmap=55a91395767f47cbb8d549bfbbeca5cf).
 * Enter the project area's address in the search box at the top left of the map.
