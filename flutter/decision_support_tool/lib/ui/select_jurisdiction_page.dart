@@ -2,9 +2,18 @@ import 'package:decision_support_tool/ui/assessment_view_model.dart';
 import 'package:flutter/material.dart';
 
 class SelectJurisdictionPage extends StatefulWidget {
-  const SelectJurisdictionPage({super.key, required this.viewModel});
+  const SelectJurisdictionPage({
+    super.key,
+    required this.viewModel,
+    required this.scrollFocusNode,
+  });
 
   final AssessmentViewModel viewModel;
+
+  /// Owned and focused by [AssessmentApp] whenever this page becomes the
+  /// active one in its PageView, so arrow keys scroll it. See
+  /// assessment_app.dart for why this can't just be `autofocus: true` here.
+  final FocusNode scrollFocusNode;
 
   @override
   State<SelectJurisdictionPage> createState() => _SelectJurisdictionPageState();
@@ -29,30 +38,35 @@ class _SelectJurisdictionPageState extends State<SelectJurisdictionPage> {
         automaticallyImplyLeading: false,
       ),
       body: SingleChildScrollView(
-        child: Center(
-          child: ValueListenableBuilder(
-            valueListenable: _viewModel.selectedJurisdictionIndex,
-            builder: (_, selectedIndexValue, _) => RadioGroup<int>(
-              groupValue: selectedIndexValue,
-              onChanged: (index) => setState(() {
-                _viewModel.selectJurisdiction(index);
-              }),
-              child: Column(
-                children: [
-                  // Padding above list of options
-                  Padding(padding: EdgeInsets.only(top: _screenHeight * 0.15)),
+        child: Focus(
+          focusNode: widget.scrollFocusNode,
+          canRequestFocus: true,
+          skipTraversal: true,
+          child: Center(
+            child: ValueListenableBuilder(
+              valueListenable: _viewModel.selectedJurisdictionIndex,
+              builder: (_, selectedIndexValue, _) => RadioGroup<int>(
+                groupValue: selectedIndexValue,
+                onChanged: (index) => setState(() {
+                  _viewModel.selectJurisdiction(index);
+                }),
+                child: Column(
+                  children: [
+                    // Padding above list of options
+                    Padding(padding: EdgeInsets.only(top: _screenHeight * 0.15)),
 
-                  // Radio group
-                  for (final (i, (_, ai))
-                      in _viewModel
-                          .staticData!
-                          .assessmentInfoPairsSorted
-                          .indexed)
-                    _buildWidgetRadioButtonContainer(i, ai.jurisdiction),
+                    // Radio group
+                    for (final (i, (_, ai))
+                        in _viewModel
+                            .staticData!
+                            .assessmentInfoPairsSorted
+                            .indexed)
+                      _buildWidgetRadioButtonContainer(i, ai.jurisdiction),
 
-                  // Next button container
-                  _buildWidgetNextButtonContainer(),
-                ],
+                    // Next button container
+                    _buildWidgetNextButtonContainer(),
+                  ],
+                ),
               ),
             ),
           ),

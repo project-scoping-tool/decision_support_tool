@@ -105,6 +105,7 @@ class QuestionSectionPage extends StatefulWidget {
     required this.sectionIndex,
     this.previousPageButtonText = "WARNING: NOT SPECIFIED",
     this.nextPageButtonText = "WARNING: NOT SPECIFIED",
+    required this.scrollFocusNode,
   });
 
   final QuestionSectionViewModel viewModel;
@@ -112,6 +113,11 @@ class QuestionSectionPage extends StatefulWidget {
 
   final String previousPageButtonText;
   final String nextPageButtonText;
+
+  /// Owned and focused by [AssessmentApp] whenever this page becomes the
+  /// active one in its PageView, so arrow keys scroll it. See
+  /// assessment_app.dart for why this can't just be `autofocus: true` here.
+  final FocusNode scrollFocusNode;
 
   @override
   State<QuestionSectionPage> createState() => _QuestionSectionPageState();
@@ -224,16 +230,21 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
 
   Widget _buildWidgetBody() {
     return SingleChildScrollView(
-      child: Column(
-        children: [
-          Padding(padding: EdgeInsets.only(top: _screenHeight * 0.05)),
-          if (enableAutoFillFeatures) _buildProjectAddressInput(),
-          Padding(padding: EdgeInsets.only(top: _screenHeight * 0.02)),
-          _buildWidgetTableHeader(),
-          _buildWidgetTableCells(),
-          _buildWidgetTotalPointsSum(),
-          _buildWidgetFooterButtons(),
-        ],
+      child: Focus(
+        focusNode: widget.scrollFocusNode,
+        canRequestFocus: true,
+        skipTraversal: true,
+        child: Column(
+          children: [
+            Padding(padding: EdgeInsets.only(top: _screenHeight * 0.05)),
+            if (enableAutoFillFeatures) _buildProjectAddressInput(),
+            Padding(padding: EdgeInsets.only(top: _screenHeight * 0.02)),
+            _buildWidgetTableHeader(),
+            _buildWidgetTableCells(),
+            _buildWidgetTotalPointsSum(),
+            _buildWidgetFooterButtons(),
+          ],
+        ),
       ),
     );
   }

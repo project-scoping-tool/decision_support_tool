@@ -3,6 +3,7 @@ import 'package:decision_support_tool/ui/site_footer.dart';
 import 'package:decision_support_tool/ui/site_header.dart';
 import 'package:decision_support_tool/ui/site_theme.dart';
 import 'package:decision_support_tool/ui/site_widgets.dart';
+import 'package:decision_support_tool/ui/keyboard_scroll_focus.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -42,17 +43,19 @@ class LandingPage extends StatelessWidget {
             const SiteHeader(currentRoute: '/'),
             Expanded(
               child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _buildHero(context),
-                    _buildHowItWorks(context),
-                    _buildPurposeAndDisclaimer(context),
-                    _buildAttributionStatement(context),
-                    _buildCollaboration(context),
-                    _buildQuestions(context),
-                    const SiteFooter(),
-                  ],
+                child: KeyboardScrollFocus(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildHero(context),
+                      _buildHowItWorks(context),
+                      _buildPurposeAndDisclaimer(context),
+                      _buildAttributionStatement(context),
+                      _buildCollaboration(context),
+                      _buildQuestions(context),
+                      const SiteFooter(),
+                    ],
+                  ),
                 ),
               ),
             ),

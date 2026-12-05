@@ -18,17 +18,35 @@ class _AssessmentAppState extends State<AssessmentApp> {
 
   late final PageController _pageController;
 
+  // One keyboard-scroll focus node per PageView page (jurisdiction select,
+  // step 1, step 2, recommendations). All four pages stay mounted at once
+  // inside the single PageView, sharing one FocusScope, so a plain
+  // `autofocus: true` on each page's own content (as used by the
+  // standalone landing/instructions routes) only ever wins for whichever
+  // page happens to build first -- it never moves to the page the user
+  // actually navigates to. Explicitly requesting focus for the *active*
+  // page's node here, on every page change, is what keeps arrow-key
+  // scrolling targeting the page currently on screen.
+  final List<FocusNode> _pageScrollFocusNodes = List.generate(
+    4,
+    (_) => FocusNode(debugLabel: 'pageScroll'),
+  );
+
   @override
   void initState() {
     super.initState();
     _pageController = PageController();
     _viewModel.load(); // Asynchronously load static data from the view model.
     _viewModel.page.addListener(_onChangePage);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _requestScrollFocusForActivePage());
   }
 
   @override
   void dispose() {
     _pageController.dispose();
+    for (final node in _pageScrollFocusNodes) {
+      node.dispose();
+    }
     super.dispose();
   }
 
@@ -42,7 +60,10 @@ class _AssessmentAppState extends State<AssessmentApp> {
             return PageView(
               controller: _pageController,
               children: [
-                SelectJurisdictionPage(viewModel: _viewModel),
+                SelectJurisdictionPage(
+                  viewModel: _viewModel,
+                  scrollFocusNode: _pageScrollFocusNodes[0],
+                ),
                 ValueListenableBuilder(
                   valueListenable: _viewModel.hasStartedAssessment,
                   builder: (_, started, _) {
@@ -52,6 +73,7 @@ class _AssessmentAppState extends State<AssessmentApp> {
                       sectionIndex: 0,
                       previousPageButtonText: 'Jurisdictions',
                       nextPageButtonText: 'Go to Step 2',
+                      scrollFocusNode: _pageScrollFocusNodes[1],
                     );
                   },
                 ),
@@ -64,6 +86,7 @@ class _AssessmentAppState extends State<AssessmentApp> {
                       sectionIndex: 1,
                       previousPageButtonText: 'Go to Step 1',
                       nextPageButtonText: 'Go to Step 3',
+                      scrollFocusNode: _pageScrollFocusNodes[2],
                     );
                   },
                 ),
@@ -73,6 +96,7 @@ class _AssessmentAppState extends State<AssessmentApp> {
                     if (!started) return Placeholder();
                     return RecommendationsPage(
                       viewModel: _viewModel.recommendationsViewModel!,
+                      scrollFocusNode: _pageScrollFocusNodes[3],
                     );
                   },
                 ),
@@ -95,5 +119,11 @@ class _AssessmentAppState extends State<AssessmentApp> {
       duration: Duration(milliseconds: 500),
       curve: Curves.easeInOutCirc,
     );
+    _requestScrollFocusForActivePage();
+  }
+
+  void _requestScrollFocusForActivePage() {
+    final node = _pageScrollFocusNodes[_viewModel.page.value];
+    if (node.canRequestFocus) node.requestFocus();
   }
 }

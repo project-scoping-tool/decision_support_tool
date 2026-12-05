@@ -4,9 +4,18 @@ import 'package:flutter/material.dart';
 
 /// Page for selecting recommendations
 class RecommendationsPage extends StatefulWidget {
-  const RecommendationsPage({super.key, required this.viewModel});
+  const RecommendationsPage({
+    super.key,
+    required this.viewModel,
+    required this.scrollFocusNode,
+  });
 
   final RecommendationsViewModel viewModel;
+
+  /// Owned and focused by [AssessmentApp] whenever this page becomes the
+  /// active one in its PageView, so arrow keys scroll it. See
+  /// assessment_app.dart for why this can't just be `autofocus: true` here.
+  final FocusNode scrollFocusNode;
 
   @override
   State<RecommendationsPage> createState() => _RecommendationsPageState();
@@ -124,31 +133,36 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
     double height = MediaQuery.of(context).size.height;
 
     return SingleChildScrollView(
-      child: Column(
-        children: [
-          Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.of(context).size.height * 0.07,
+      child: Focus(
+        focusNode: widget.scrollFocusNode,
+        canRequestFocus: true,
+        skipTraversal: true,
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).size.height * 0.07,
+              ),
             ),
-          ),
-          _buildWidgetDisclaimer(),
-          Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.of(context).size.height * 0.05,
+            _buildWidgetDisclaimer(),
+            Padding(
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).size.height * 0.05,
+              ),
             ),
-          ),
-          _buildWidgetHeader(),
-          Padding(
-            padding: EdgeInsets.only(
-              top: MediaQuery.of(context).size.height * 0.05,
+            _buildWidgetHeader(),
+            Padding(
+              padding: EdgeInsets.only(
+                top: MediaQuery.of(context).size.height * 0.05,
+              ),
             ),
-          ),
-          _buildWidgetTableHeaderRow(),
-          _buildWidgetTableBody(),
-          Padding(padding: EdgeInsets.only(top: height * 0.05)),
-          _buildBottomNavigationRow(),
-          Padding(padding: EdgeInsets.only(top: height * 0.05)),
-        ],
+            _buildWidgetTableHeaderRow(),
+            _buildWidgetTableBody(),
+            Padding(padding: EdgeInsets.only(top: height * 0.05)),
+            _buildBottomNavigationRow(),
+            Padding(padding: EdgeInsets.only(top: height * 0.05)),
+          ],
+        ),
       ),
     );
   }
