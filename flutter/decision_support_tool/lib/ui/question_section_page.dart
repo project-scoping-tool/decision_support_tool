@@ -5,6 +5,7 @@ import 'package:decision_support_tool/ui/question_instructions_content.dart';
 import 'package:decision_support_tool/ui/question_section_view_model.dart';
 import 'package:decision_support_tool/ui/parks_map_widget.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:decision_support_tool/services/parks_query_service.dart';
 import 'package:decision_support_tool/services/adi_query_service.dart';
 import 'package:decision_support_tool/services/parks_map_service.dart';
@@ -275,31 +276,48 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
                 ],
               ),
               SizedBox(height: 12.0),
-              TextField(
-                controller: _projectAddressController,
-                decoration: InputDecoration(
-                  hintText:
-                      'Enter project address (e.g., 1250 American Pacific Dr, Henderson, NV 89074)',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8.0),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8.0),
-                    borderSide: BorderSide(
-                      color: Colors.blue[700]!,
-                      width: 2.0,
+              // On web, the app's default keyboard shortcuts bind the bare
+              // Space key to page-scroll (see keyboard_scroll_focus.dart),
+              // which only kicks in once the page actually overflows the
+              // viewport -- so it stayed unnoticed until a jurisdiction with
+              // a long enough question section (e.g. Clark County, North
+              // Las Vegas) made this field's page scrollable. When that
+              // shortcut's action is enabled, pressing Space here is
+              // consumed to scroll the page instead of typing a space.
+              // This local override makes Space a no-op for shortcut
+              // purposes and keeps it from reaching that ancestor binding,
+              // so it's left to type a space normally instead.
+              Shortcuts(
+                shortcuts: const <ShortcutActivator, Intent>{
+                  SingleActivator(LogicalKeyboardKey.space):
+                      DoNothingAndStopPropagationIntent(),
+                },
+                child: TextField(
+                  controller: _projectAddressController,
+                  decoration: InputDecoration(
+                    hintText:
+                        'Enter project address (e.g., 1250 American Pacific Dr, Henderson, NV 89074)',
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.0),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8.0),
+                      borderSide: BorderSide(
+                        color: Colors.blue[700]!,
+                        width: 2.0,
+                      ),
+                    ),
+                    prefixIcon: Icon(Icons.home, color: Colors.blue[600]),
+                    filled: true,
+                    fillColor: Colors.grey[50],
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 16.0,
+                      vertical: 14.0,
                     ),
                   ),
-                  prefixIcon: Icon(Icons.home, color: Colors.blue[600]),
-                  filled: true,
-                  fillColor: Colors.grey[50],
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 16.0,
-                    vertical: 14.0,
-                  ),
+                  style: TextStyle(fontSize: 16.0),
+                  maxLines: 1,
                 ),
-                style: TextStyle(fontSize: 16.0),
-                maxLines: 1,
               ),
               SizedBox(height: 8.0),
               Text(
