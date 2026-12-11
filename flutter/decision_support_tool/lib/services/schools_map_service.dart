@@ -20,42 +20,65 @@ class SchoolsMapData {
 
 /// Builds the map overlay for the schools result dialog from the same local
 /// dataset SchoolsQueryService counts against, instead of a live ArcGIS
-/// query. See data_processing/Q8/README.md.
+/// query. See data_processing/Q8/README.md. For Washoe County, each feature
+/// is a point only (no campus polygon) -- see SchoolsQueryService's own
+/// doc comment for why.
 class SchoolsMapService {
-  static const String _assetPath = 'assets/data/clark_county_schools.json';
+  static const String _clarkAssetPath = 'assets/data/clark_county_schools.json';
+  static const String _washoeAssetPath = 'assets/data/washoe_county_schools.json';
   static const double _bufferMiles = 0.5;
 
-  static List<Map<String, dynamic>>? _cachedFeatures;
+  static final Map<String, List<Map<String, dynamic>>> _cachedFeaturesByPath = {};
 
   static Future<SchoolsMapData> getMapData({
     required double lon,
     required double lat,
     required String matchedAddress,
     required int layerId,
+    required String jurisdiction,
   }) async {
-    final features = await _loadLocalData();
+    final assetPath = jurisdiction == 'Washoe County'
+        ? _washoeAssetPath
+        : _clarkAssetPath;
+    final features = await _loadLocalData(assetPath);
 
     final result = <Map<String, dynamic>>[];
     for (final f in features) {
-      final ring = f['ring'] as List<List<double>>;
-      if (GeoUtils.distanceMilesToPolygon(lon, lat, ring) > _bufferMiles) {
-        continue;
-      }
-
+      final ring = f['ring'] as List<List<double>>?;
       final attrs = {'NAME': f['name']};
 
-      // Boundary polygon.
-      result.add({
-        'geometry': {
-          'rings': [ring],
-        },
-        'attributes': attrs,
-      });
-      // Icon marker at centroid, inside the polygon.
-      result.add({
-        'geometry': {'x': f['lon'], 'y': f['lat']},
-        'attributes': attrs,
-      });
+      if (ring != null) {
+        if (GeoUtils.distanceMilesToPolygon(lon, lat, ring) > _bufferMiles) {
+          continue;
+        }
+        // Boundary polygon.
+        result.add({
+          'geometry': {
+            'rings': [ring],
+          },
+          'attributes': attrs,
+        });
+        // Icon marker at centroid, inside the polygon.
+        result.add({
+          'geometry': {'x': f['lon'], 'y': f['lat']},
+          'attributes': attrs,
+        });
+      } else {
+        // Point-only feature (no campus polygon) -- just a marker.
+        if (GeoUtils.distanceMilesHaversine(
+              lon,
+              lat,
+              f['lon'] as double,
+              f['lat'] as double,
+            ) >
+            _bufferMiles) {
+          continue;
+        }
+        result.add({
+          'geometry': {'x': f['lon'], 'y': f['lat']},
+          'attributes': attrs,
+        });
+      }
     }
 
     return SchoolsMapData(
@@ -67,33 +90,40 @@ class SchoolsMapService {
     );
   }
 
-  static Future<List<Map<String, dynamic>>> _loadLocalData() async {
-    if (_cachedFeatures != null) return _cachedFeatures!;
-    final jsonString = await rootBundle.loadString(_assetPath);
+  static Future<List<Map<String, dynamic>>> _loadLocalData(
+    String assetPath,
+  ) async {
+    final cached = _cachedFeaturesByPath[assetPath];
+    if (cached != null) return cached;
+    final jsonString = await rootBundle.loadString(assetPath);
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final rawFeatures = (data['features'] as List).cast<Map<String, dynamic>>();
 
     final features = <Map<String, dynamic>>[];
     for (final f in rawFeatures) {
       final rawRings = f['rings'] as List?;
-      if (rawRings == null || rawRings.isEmpty) continue;
-      final ring = (rawRings[0] as List)
-          .map<List<double>>(
-            (p) => [(p[0] as num).toDouble(), (p[1] as num).toDouble()],
-          )
-          .toList();
+      final ring = (rawRings == null || rawRings.isEmpty)
+          ? null
+          : (rawRings[0] as List)
+              .map<List<double>>(
+                (p) => [(p[0] as num).toDouble(), (p[1] as num).toDouble()],
+              )
+              .toList();
+      final lon = f['lon'];
+      final lat = f['lat'];
+      if (lon is! num || lat is! num) continue;
       features.add({
         'name': f['name'],
-        'lon': (f['lon'] as num).toDouble(),
-        'lat': (f['lat'] as num).toDouble(),
+        'lon': lon.toDouble(),
+        'lat': lat.toDouble(),
         'ring': ring,
       });
     }
-    _cachedFeatures = features;
+    _cachedFeaturesByPath[assetPath] = features;
     return features;
   }
 
   static void clearCache() {
-    _cachedFeatures = null;
+    _cachedFeaturesByPath.clear();
   }
 }

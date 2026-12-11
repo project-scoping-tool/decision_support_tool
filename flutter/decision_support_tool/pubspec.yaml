@@ -88,6 +88,10 @@ flutter:
     - assets/data/clark_county_bus_stops.json
     - assets/data/clark_county_parks.json
     - assets/data/clark_county_bike_lanes.json
+    - assets/data/washoe_county_schools.json
+    - assets/data/washoe_county_bus_stops.json
+    - assets/data/washoe_county_parks.json
+    - assets/data/washoe_county_bike_lanes.json
     - assets/data/nevada_land_use_diversity.json
     - assets/data/nevada_activity_density.json
     - assets/data/nevada_walkability_index.json

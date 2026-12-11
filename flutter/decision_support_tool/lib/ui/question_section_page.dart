@@ -1138,7 +1138,10 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
       }
 
       // Call the Dart service instead of external API
-      final result = await ParksQueryService.countParksNearAddress(address);
+      final result = await ParksQueryService.countParksNearAddress(
+        address,
+        jurisdiction: _jurisdiction,
+      );
 
       // Store the result for map display
       _lastParksResult = result;
@@ -1186,6 +1189,7 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
       // Call the bus stops service
       final result = await BusStopsQueryService.countBusStopsNearAddress(
         address,
+        jurisdiction: _jurisdiction,
       );
 
       // Store the result for map display
@@ -1289,6 +1293,7 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
                 lat: lat,
                 matchedAddress: matchedAddress,
                 layerId: layerId,
+                jurisdiction: _jurisdiction,
               );
             },
 
@@ -1330,6 +1335,7 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
                 lat: lat,
                 matchedAddress: matchedAddress,
                 layerId: layerId,
+                jurisdiction: _jurisdiction,
               );
             },
 
@@ -1372,6 +1378,7 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
                 bikeLaneLayerId: _lastBikeLanesResult!.bikeLaneLayerId,
                 sharedUsePathLayerId:
                     _lastBikeLanesResult!.sharedUsePathLayerId,
+                jurisdiction: _jurisdiction,
               );
             },
 
@@ -1503,7 +1510,10 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
       }
 
       // Call the schools service
-      final result = await SchoolsQueryService.countSchoolsNearAddress(address);
+      final result = await SchoolsQueryService.countSchoolsNearAddress(
+        address,
+        jurisdiction: _jurisdiction,
+      );
 
       // Store the result for map display
       _lastSchoolsResult = result;
@@ -1551,6 +1561,7 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
       // Call the bike lanes service
       final result = await BikeLanesQueryService.countBikeLanesNearAddress(
         address,
+        jurisdiction: _jurisdiction,
       );
 
       // Store the result for map display
@@ -2337,9 +2348,17 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   ) {
     _lastWalkingRateResult = result;
 
+    // Find the matching answer by reading the bracket directly from this
+    // question's own (possibly jurisdiction-specific) TOML, instead of
+    // string-matching against a hardcoded label the service invented --
+    // see AnswerRangeMatcher for why. walking-rate-washoe.toml's bucket
+    // boundaries don't match walking-rate.toml's (Washoe's are its own
+    // quintiles, not Clark's), so the old string match always failed for
+    // Washoe County.
     final questionInfo = _questionInfos[questionIndex];
-    final answerIndex = questionInfo.answers.indexWhere(
-      (a) => a.text == result.answer,
+    final answerIndex = AnswerRangeMatcher.matchIndex(
+      questionInfo.answers,
+      result.simpleAverage,
     );
 
     if (answerIndex != -1) {
@@ -2347,12 +2366,14 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
       _showWalkingRateResultDialog(
         result.tractCount,
         result.matchedAddress,
-        result.answer,
+        questionInfo.answers[answerIndex].text,
         result.simpleAverage,
         result.weightedAverage,
       );
     } else {
-      _showErrorDialog('Could not match answer range: ${result.answer}');
+      _showErrorDialog(
+        'Could not match answer range: ${result.simpleAverage.toStringAsFixed(1)}%',
+      );
     }
   }
 
@@ -2558,9 +2579,17 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   ) {
     _lastBikingRateResult = result;
 
+    // Find the matching answer by reading the bracket directly from this
+    // question's own (possibly jurisdiction-specific) TOML, instead of
+    // string-matching against a hardcoded label the service invented --
+    // see AnswerRangeMatcher for why. biking-rate-washoe.toml's bucket
+    // boundaries don't match biking-rate.toml's (Washoe's are its own
+    // quintiles, not Clark's), so the old string match always failed for
+    // Washoe County.
     final questionInfo = _questionInfos[questionIndex];
-    final answerIndex = questionInfo.answers.indexWhere(
-      (a) => a.text == result.answer,
+    final answerIndex = AnswerRangeMatcher.matchIndex(
+      questionInfo.answers,
+      result.simpleAverage,
     );
 
     if (answerIndex != -1) {
@@ -2568,12 +2597,14 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
       _showBikingRateResultDialog(
         result.tractCount,
         result.matchedAddress,
-        result.answer,
+        questionInfo.answers[answerIndex].text,
         result.simpleAverage,
         result.weightedAverage,
       );
     } else {
-      _showErrorDialog('Could not match answer range: ${result.answer}');
+      _showErrorDialog(
+        'Could not match answer range: ${result.simpleAverage.toStringAsFixed(1)}%',
+      );
     }
   }
 

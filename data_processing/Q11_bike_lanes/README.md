@@ -1,8 +1,8 @@
 # Q11 — Bike Lanes
 
 PST question: *"How many bike lanes and shared use paths are in the area
-or within ¼ mile radius?"* (`bike-lanes-rtc`, `bike-lanes-henderson`).
-`bike-lanes-washoe` is manual (`autoFillEnabled = false`) and unaffected.
+or within ¼ mile radius?"* (`bike-lanes-rtc`, `bike-lanes-henderson`,
+`bike-lanes-washoe`).
 
 ## Original data source
 
@@ -60,6 +60,41 @@ python3 process_bike_lanes_data.py    # rounds coordinates in place
 cp assets/data/clark_county_bike_lanes.json \
    ../../flutter/decision_support_tool/assets/data/clark_county_bike_lanes.json
 ```
+
+## Washoe County
+
+`bike-lanes-washoe.toml`'s own `url` field links to the RTC Washoe open
+data hub app; the underlying dataset is a single "Bicycle_Facilities"
+layer (ArcGIS Online item `2795d6beb2034f618cfd74e3ba63fa1e`, layer id 0
+on `services1.arcgis.com/.../Bicycle_Facilities/FeatureServer`), unlike
+Clark County's two separate layers. Its `Field` attribute classifies each
+of the 300 segments:
+
+```
+"On-Road Bike Facility"  -> kind "bike_lane"       (195 segments)
+"Separated Bike Path"    -> kind "shared_use_path"  (73 segments)
+"Planned Bike Facility"  -> excluded                (32 segments)
+```
+
+"Planned" segments are dropped at download time — Clark County's two
+source layers only ever contained built facilities, so counting
+not-yet-built ones wouldn't be a like-for-like answer to "how many bike
+lanes ARE in the area".
+
+`download_bike_lanes_data_washoe.py` writes
+`assets/data/washoe_county_bike_lanes.json` in the exact same `{kind,
+paths}` schema as Clark County's file, rounding coordinates to 6 decimal
+places for the same reason `process_bike_lanes_data.py` does above.
+
+```bash
+cd data_processing/Q11_bike_lanes
+python3 download_bike_lanes_data_washoe.py
+cp assets/data/washoe_county_bike_lanes.json \
+   ../../flutter/decision_support_tool/assets/data/washoe_county_bike_lanes.json
+```
+
+`BikeLanesQueryService` now loads `clark_county_bike_lanes.json` or
+`washoe_county_bike_lanes.json` depending on the current jurisdiction.
 
 ## Which Flutter code uses it
 

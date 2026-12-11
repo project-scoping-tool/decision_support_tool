@@ -21,35 +21,58 @@ class SchoolsQueryResult {
   });
 }
 
-/// Counts CCSD campuses within a half-mile radius of an address using a
-/// local dataset instead of a live ArcGIS FeatureServer query.
+/// Counts schools within a half-mile radius of an address using a local
+/// dataset instead of a live ArcGIS FeatureServer query.
 ///
-/// Local dataset: assets/data/clark_county_schools.json — the "CCSD
-/// Campuses" layer only (polygon campus footprints). That's the same
-/// single layer the previous live implementation always ended up querying
-/// (SchoolsQueryService._pickBestSchoolLayer() picked the first layer whose
-/// name contained "campus", which is always "CCSD Campuses" in this
-/// FeatureServer's layer order) — see data_processing/Q8/README.md for how
-/// that was traced and confirmed.
+/// Local dataset: assets/data/clark_county_schools.json for Clark-County-
+/// area jurisdictions (the "CCSD Campuses" layer only — polygon campus
+/// footprints; that's the same single layer the previous live
+/// implementation always ended up querying via
+/// SchoolsQueryService._pickBestSchoolLayer(), see
+/// data_processing/Q8/README.md), or assets/data/washoe_county_schools.json
+/// for Washoe County. The Washoe source (Washoe County GIS Open Data's
+/// "Schools" layer) is point geometry rather than campus polygons — there's
+/// no equivalent building-footprint layer there — so each feature is either
+/// a `rings` polygon or a `lon`/`lat` point, and both are counted within
+/// the same buffer (haversine distance for points, same as bus stops).
 class SchoolsQueryService {
-  static const String _assetPath = 'assets/data/clark_county_schools.json';
+  static const String _clarkAssetPath = 'assets/data/clark_county_schools.json';
+  static const String _washoeAssetPath = 'assets/data/washoe_county_schools.json';
   static const double _bufferMiles = 0.5; // 1/2 mile radius
 
-  /// ArcGIS layer id of "CCSD Campuses" in the source FeatureServer — kept
-  /// only for the result dialog's "Data from ... layer $layerId" text.
+  /// ArcGIS layer id of "CCSD Campuses" in the Clark County source
+  /// FeatureServer — kept only for the result dialog's "Data from ... layer
+  /// $layerId" text. Washoe's result uses the same id for simplicity since
+  /// that dialog text isn't jurisdiction-specific.
   static const int _layerId = 1;
 
-  static List<List<List<double>>>? _cachedRings;
+  static final Map<String, List<List<List<double>>>> _cachedRingsByPath = {};
+  static final Map<String, List<List<double>>> _cachedPointsByPath = {};
 
   static Future<SchoolsQueryResult> countSchoolsNearAddress(
-    String address,
-  ) async {
+    String address, {
+    required String jurisdiction,
+  }) async {
+    final assetPath = jurisdiction == 'Washoe County'
+        ? _washoeAssetPath
+        : _clarkAssetPath;
     final geocode = await GeocodingService.geocodeAddress(address);
-    final rings = await _loadCampusRings();
+    final (rings, points) = await _loadCampusShapes(assetPath);
 
     int count = 0;
     for (final ring in rings) {
       if (GeoUtils.distanceMilesToPolygon(geocode.lon, geocode.lat, ring) <=
+          _bufferMiles) {
+        count++;
+      }
+    }
+    for (final point in points) {
+      if (GeoUtils.distanceMilesHaversine(
+            geocode.lon,
+            geocode.lat,
+            point[0],
+            point[1],
+          ) <=
           _bufferMiles) {
         count++;
       }
@@ -74,31 +97,45 @@ class SchoolsQueryService {
     );
   }
 
-  /// Loads and caches just the outer ring of every campus polygon.
-  static Future<List<List<List<double>>>> _loadCampusRings() async {
-    if (_cachedRings != null) {
-      return _cachedRings!;
+  /// Loads and caches every campus shape from [assetPath] -- the outer ring
+  /// of each polygon feature, and the [lon, lat] of each point feature.
+  static Future<(List<List<List<double>>>, List<List<double>>)>
+  _loadCampusShapes(String assetPath) async {
+    final cachedRings = _cachedRingsByPath[assetPath];
+    final cachedPoints = _cachedPointsByPath[assetPath];
+    if (cachedRings != null && cachedPoints != null) {
+      return (cachedRings, cachedPoints);
     }
-    final jsonString = await rootBundle.loadString(_assetPath);
+    final jsonString = await rootBundle.loadString(assetPath);
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final features = (data['features'] as List).cast<Map<String, dynamic>>();
 
     final rings = <List<List<double>>>[];
+    final points = <List<double>>[];
     for (final f in features) {
       final rawRings = f['rings'] as List?;
-      if (rawRings == null || rawRings.isEmpty) continue;
-      final outer = (rawRings[0] as List)
-          .map<List<double>>(
-            (p) => [(p[0] as num).toDouble(), (p[1] as num).toDouble()],
-          )
-          .toList();
-      rings.add(outer);
+      if (rawRings != null && rawRings.isNotEmpty) {
+        final outer = (rawRings[0] as List)
+            .map<List<double>>(
+              (p) => [(p[0] as num).toDouble(), (p[1] as num).toDouble()],
+            )
+            .toList();
+        rings.add(outer);
+        continue;
+      }
+      final lon = f['lon'];
+      final lat = f['lat'];
+      if (lon is num && lat is num) {
+        points.add([lon.toDouble(), lat.toDouble()]);
+      }
     }
-    _cachedRings = rings;
-    return rings;
+    _cachedRingsByPath[assetPath] = rings;
+    _cachedPointsByPath[assetPath] = points;
+    return (rings, points);
   }
 
   static void clearCache() {
-    _cachedRings = null;
+    _cachedRingsByPath.clear();
+    _cachedPointsByPath.clear();
   }
 }

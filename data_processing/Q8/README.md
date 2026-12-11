@@ -1,8 +1,7 @@
 # Q8 — Schools
 
 PST question: *"How many schools (CCSD & private) are in the area and within
-a ½ mile radius?"* (`schools`, `schools-las-vegas`; `schools-washoe` is
-manual/`autoFillEnabled = false` and unaffected by this migration).
+a ½ mile radius?"* (`schools`, `schools-las-vegas`, `schools-washoe`).
 
 ## Original data source
 
@@ -72,6 +71,36 @@ python3 download_schools_data.py     # -> raw_clark_county_schools_all_layers.js
 python3 process_schools_data.py      # -> assets/data/clark_county_schools.json
 cp assets/data/clark_county_schools.json \
    ../../flutter/decision_support_tool/assets/data/clark_county_schools.json
+```
+
+## Washoe County
+
+`schools-washoe.toml`'s own `url` field links to Washoe County GIS Open
+Data's "Schools" layer (ArcGIS Online item
+`810b04e0f9134a76bdc1c9e5ffb86f98`, layer id 134 on
+`wcgisweb.washoecounty.us/.../OpenData/OpenData/FeatureServer`) — a real,
+directly queryable dataset, not a dead end. Unlike Clark County's "CCSD
+Campuses" layer, this is **point geometry**, with no equivalent campus
+building-footprint layer for Washoe.
+
+`download_schools_data_washoe.py` pages through that layer and writes
+`assets/data/washoe_county_schools.json`:
+
+```json
+{"features": [{"name": "...", "lon": -119.8, "lat": 39.6}, ...]}
+```
+
+`SchoolsQueryService` now loads `clark_county_schools.json` or
+`washoe_county_schools.json` depending on the current jurisdiction, and
+counts a mix of ring polygons and lon/lat points in the same buffer check
+(haversine distance for points, same as bus stops) — rather than forcing
+Washoe's points into a fake polygon shape.
+
+```bash
+cd data_processing/Q8
+python3 download_schools_data_washoe.py
+cp assets/data/washoe_county_schools.json \
+   ../../flutter/decision_support_tool/assets/data/washoe_county_schools.json
 ```
 
 ## Which Flutter code uses it

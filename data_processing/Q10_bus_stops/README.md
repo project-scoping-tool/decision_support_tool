@@ -2,8 +2,10 @@
 
 PST question: *"What is the level of bus service within a quarter mile of
 the project area..."* (`bus-stops-rtc`, `bus-stops-las-vegas`,
-`bus-stops-google-earth`). `bus-stops-washoe` is manual
-(`autoFillEnabled = false`) and unaffected.
+`bus-stops-google-earth`, `bus-stops-washoe`). The autofill button itself
+is currently disabled app-wide for every jurisdiction (its `case` in
+`question_section_page.dart`'s switch is commented out) — a pre-existing,
+unrelated state, not specific to Washoe.
 
 ## Original data source
 
@@ -42,6 +44,32 @@ python3 download_bus_stops_data.py
 cp assets/data/clark_county_bus_stops.json \
    ../../flutter/decision_support_tool/assets/data/clark_county_bus_stops.json
 ```
+
+## Washoe County
+
+`bus-stops-washoe.toml`'s own `url` field links to an RTC Washoe
+Experience Builder app, not a raw dataset page — but the RTC Washoe open
+data hub (same hub bike-lanes-washoe.toml links to) separately publishes
+the underlying "RTC Bus Routes and Stops" item's "bus stops" sublayer
+(ArcGIS Online item `59fed1e33fd741989696ea752e348afd`, layer id 0 on
+`services1.arcgis.com/.../RTC_Bus_Routes_and_Stops/FeatureServer`) — a
+GTFS-style stops layer.
+
+`download_bus_stops_data_washoe.py` pages through that layer (859 stops)
+using its `stop_lat`/`stop_lon`/`stop_name` fields directly and writes
+`assets/data/washoe_county_bus_stops.json` in the exact same `{lon, lat,
+name}` schema as Clark County's file.
+
+```bash
+cd data_processing/Q10_bus_stops
+python3 download_bus_stops_data_washoe.py
+cp assets/data/washoe_county_bus_stops.json \
+   ../../flutter/decision_support_tool/assets/data/washoe_county_bus_stops.json
+```
+
+`BusStopsQueryService` now loads `clark_county_bus_stops.json` or
+`washoe_county_bus_stops.json` depending on the current jurisdiction —
+ready for whenever the autofill button itself is re-enabled.
 
 ## Which Flutter code uses it
 

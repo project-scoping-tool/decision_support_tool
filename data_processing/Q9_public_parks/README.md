@@ -1,8 +1,8 @@
 # Q9 — Public Parks
 
 PST question: *"How many public parks are in the project area or within ½
-mile radius?"* (`public-parks`, `public-parks-las-vegas`).
-`public-parks-washoe` is manual (`autoFillEnabled = false`) and unaffected.
+mile radius?"* (`public-parks`, `public-parks-las-vegas`,
+`public-parks-washoe`).
 
 ## Original data source
 
@@ -60,6 +60,33 @@ python3 download_parks_data.py
 cp assets/data/clark_county_parks.json \
    ../../flutter/decision_support_tool/assets/data/clark_county_parks.json
 ```
+
+## Washoe County
+
+`public-parks-washoe.toml`'s own `url` field links to Washoe County GIS
+Open Data's "Parks" layer (ArcGIS Online item
+`3e28c14fca6c495d8cc674089643e6d8`, layer id 6 on
+`wcgisweb.washoecounty.us/.../OpenData/OpenData/FeatureServer`) — a real,
+directly queryable dataset. Unlike Clark County's 6 per-jurisdiction
+layers, Washoe has one county-wide Parks layer, so there's no "best layer"
+disambiguation needed — every feature just carries `layerId: 6`.
+
+`download_parks_data_washoe.py` pages through that layer (585 polygons)
+and writes `assets/data/washoe_county_parks.json`, rounding coordinates to
+6 decimal places for the same bundle-size reason
+`process_bike_lanes_data.py` does (Q11).
+
+```bash
+cd data_processing/Q9_public_parks
+python3 download_parks_data_washoe.py
+cp assets/data/washoe_county_parks.json \
+   ../../flutter/decision_support_tool/assets/data/washoe_county_parks.json
+```
+
+`ParksQueryService` now loads `clark_county_parks.json` or
+`washoe_county_parks.json` depending on the current jurisdiction; the
+existing "best layer by count" logic is unchanged and trivially picks
+Washoe's single layer.
 
 ## Which Flutter code uses it
 

@@ -26,10 +26,12 @@ class BikeLanesMapData {
 /// local dataset BikeLanesQueryService counts against, instead of two live
 /// ArcGIS queries. See data_processing/Q11_bike_lanes/README.md.
 class BikeLanesMapService {
-  static const String _assetPath = 'assets/data/clark_county_bike_lanes.json';
+  static const String _clarkAssetPath = 'assets/data/clark_county_bike_lanes.json';
+  static const String _washoeAssetPath = 'assets/data/washoe_county_bike_lanes.json';
   static const double _bufferMiles = 0.25;
 
-  static Map<String, List<List<List<double>>>>? _cachedPathsByKind;
+  static final Map<String, Map<String, List<List<List<double>>>>>
+  _cachedPathsByKindByPath = {};
 
   static Future<BikeLanesMapData> getMapData({
     required double lon,
@@ -37,8 +39,12 @@ class BikeLanesMapService {
     required String matchedAddress,
     required int bikeLaneLayerId,
     required int sharedUsePathLayerId,
+    required String jurisdiction,
   }) async {
-    final byKind = await _loadPathsByKind();
+    final assetPath = jurisdiction == 'Washoe County'
+        ? _washoeAssetPath
+        : _clarkAssetPath;
+    final byKind = await _loadPathsByKind(assetPath);
 
     final bikeLaneFeatures = <Map<String, dynamic>>[];
     for (final path in byKind['bike_lane'] ?? const []) {
@@ -75,10 +81,12 @@ class BikeLanesMapService {
     );
   }
 
-  static Future<Map<String, List<List<List<double>>>>>
-  _loadPathsByKind() async {
-    if (_cachedPathsByKind != null) return _cachedPathsByKind!;
-    final jsonString = await rootBundle.loadString(_assetPath);
+  static Future<Map<String, List<List<List<double>>>>> _loadPathsByKind(
+    String assetPath,
+  ) async {
+    final cached = _cachedPathsByKindByPath[assetPath];
+    if (cached != null) return cached;
+    final jsonString = await rootBundle.loadString(assetPath);
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final features = (data['features'] as List).cast<Map<String, dynamic>>();
 
@@ -95,11 +103,11 @@ class BikeLanesMapService {
         byKind.putIfAbsent(kind, () => []).add(path);
       }
     }
-    _cachedPathsByKind = byKind;
+    _cachedPathsByKindByPath[assetPath] = byKind;
     return byKind;
   }
 
   static void clearCache() {
-    _cachedPathsByKind = null;
+    _cachedPathsByKindByPath.clear();
   }
 }

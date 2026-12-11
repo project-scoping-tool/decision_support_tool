@@ -22,10 +22,11 @@ class ParksMapData {
 /// dataset ParksQueryService counts against, instead of a live ArcGIS
 /// query. See data_processing/Q9_public_parks/README.md.
 class ParksMapService {
-  static const String _assetPath = 'assets/data/clark_county_parks.json';
+  static const String _clarkAssetPath = 'assets/data/clark_county_parks.json';
+  static const String _washoeAssetPath = 'assets/data/washoe_county_parks.json';
   static const double _bufferMiles = 0.5;
 
-  static List<Map<String, dynamic>>? _cachedFeatures;
+  static final Map<String, List<Map<String, dynamic>>> _cachedFeaturesByPath = {};
 
   /// Get map data for displaying parks. [layerId] is the "best" layer
   /// ParksQueryService picked for this address; only that layer's parks
@@ -35,8 +36,12 @@ class ParksMapService {
     required double lat,
     required String matchedAddress,
     required int layerId,
+    required String jurisdiction,
   }) async {
-    final features = await _loadFeatures();
+    final assetPath = jurisdiction == 'Washoe County'
+        ? _washoeAssetPath
+        : _clarkAssetPath;
+    final features = await _loadFeatures(assetPath);
 
     final result = <Map<String, dynamic>>[];
     for (final f in features) {
@@ -62,9 +67,12 @@ class ParksMapService {
     );
   }
 
-  static Future<List<Map<String, dynamic>>> _loadFeatures() async {
-    if (_cachedFeatures != null) return _cachedFeatures!;
-    final jsonString = await rootBundle.loadString(_assetPath);
+  static Future<List<Map<String, dynamic>>> _loadFeatures(
+    String assetPath,
+  ) async {
+    final cached = _cachedFeaturesByPath[assetPath];
+    if (cached != null) return cached;
+    final jsonString = await rootBundle.loadString(assetPath);
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final rawFeatures = (data['features'] as List).cast<Map<String, dynamic>>();
 
@@ -83,11 +91,11 @@ class ParksMapService {
         'ring': ring,
       });
     }
-    _cachedFeatures = features;
+    _cachedFeaturesByPath[assetPath] = features;
     return features;
   }
 
   static void clearCache() {
-    _cachedFeatures = null;
+    _cachedFeaturesByPath.clear();
   }
 }

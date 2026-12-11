@@ -30,16 +30,26 @@ class ParksQueryResult {
 /// live implementation queried. Like the live `_bestLayerByCount`, this
 /// counts each layer separately within the buffer and keeps whichever
 /// single layer returned the highest count — not the sum across layers
-/// (see data_processing/Q9_public_parks/README.md).
+/// (see data_processing/Q9_public_parks/README.md). For Washoe County,
+/// assets/data/washoe_county_parks.json has only one county-wide Parks
+/// layer, so the "best layer" logic trivially picks that one layer.
 class ParksQueryService {
-  static const String _assetPath = 'assets/data/clark_county_parks.json';
+  static const String _clarkAssetPath = 'assets/data/clark_county_parks.json';
+  static const String _washoeAssetPath = 'assets/data/washoe_county_parks.json';
   static const double _bufferMiles = 0.5;
 
-  static Map<int, List<List<List<double>>>>? _cachedRingsByLayer;
+  static final Map<String, Map<int, List<List<List<double>>>>>
+  _cachedRingsByLayerByPath = {};
 
-  static Future<ParksQueryResult> countParksNearAddress(String address) async {
+  static Future<ParksQueryResult> countParksNearAddress(
+    String address, {
+    required String jurisdiction,
+  }) async {
+    final assetPath = jurisdiction == 'Washoe County'
+        ? _washoeAssetPath
+        : _clarkAssetPath;
     final geocode = await GeocodingService.geocodeAddress(address);
-    final ringsByLayer = await _loadRingsByLayer();
+    final ringsByLayer = await _loadRingsByLayer(assetPath);
 
     int bestId = -1;
     int bestCount = -1;
@@ -84,9 +94,12 @@ class ParksQueryService {
     );
   }
 
-  static Future<Map<int, List<List<List<double>>>>> _loadRingsByLayer() async {
-    if (_cachedRingsByLayer != null) return _cachedRingsByLayer!;
-    final jsonString = await rootBundle.loadString(_assetPath);
+  static Future<Map<int, List<List<List<double>>>>> _loadRingsByLayer(
+    String assetPath,
+  ) async {
+    final cached = _cachedRingsByLayerByPath[assetPath];
+    if (cached != null) return cached;
+    final jsonString = await rootBundle.loadString(assetPath);
     final data = jsonDecode(jsonString) as Map<String, dynamic>;
     final features = (data['features'] as List).cast<Map<String, dynamic>>();
 
@@ -102,11 +115,11 @@ class ParksQueryService {
           .toList();
       byLayer.putIfAbsent(layerId, () => []).add(outer);
     }
-    _cachedRingsByLayer = byLayer;
+    _cachedRingsByLayerByPath[assetPath] = byLayer;
     return byLayer;
   }
 
   static void clearCache() {
-    _cachedRingsByLayer = null;
+    _cachedRingsByLayerByPath.clear();
   }
 }
