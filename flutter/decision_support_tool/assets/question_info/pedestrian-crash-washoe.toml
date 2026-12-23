@@ -1,20 +1,20 @@
 
 questionText = 'What is the pedestrian crash density in the area? (pedestrian crashes/sq. mile)'
 useUrl = 'Use pedestrian crash data map'
-url = 'https://experience.arcgis.com/experience/cfd26b75fb214f148156c0147086df16'
+url = 'https://experience.arcgis.com/experience/df75f9e1465f407c9fd86be4dae6129e'
 answers = [
-  { text = '0-3.38', points = 1.0 },
-  { text = '>3.38-12.00', points = 2.0 },
-  { text = '>12.00-26.78', points = 3.0 },
-  { text = '>26.78-50.80', points = 4.0 },
-  { text = '>50.80-81.6', points = 5.0 },
+  { text = '0-3.99', points = 1.0 },
+  { text = '≥4-14.46', points = 2.0 },
+  { text = '≥14.47-31.40', points = 3.0 },
+  { text = '≥31.41-58.49', points = 4.0 },
+  { text = '≥58.50-99.46', points = 5.0 },
 ]
 answerLeadingHeader = 'Crashes:'
 domain = 'Crash'
 autoFillEnabled = true
 buttonText = 'Pedestrian Crash'
 instructionsMarkdown = '''
-* Click on the link for Nevada Pedestrian and Bicyclist Crash Data 2019-2024, available [here](https://experience.arcgis.com/experience/cfd26b75fb214f148156c0147086df16).
+* Click on the link for Nevada Pedestrian and Bicyclist Crash Data 2019-2024, available [here](https://experience.arcgis.com/experience/df75f9e1465f407c9fd86be4dae6129e).
 Enter an address within the project area into the search bar on the left top corner of the map and click on the magnifying glass.
 * To properly view the project area, click the minus (–) button located in the top-left corner of the map.
 * Pedestrian crashes are represented by blue dots on the map. The legend should be visible by scrolling through the sidebar on the bottom right corner.

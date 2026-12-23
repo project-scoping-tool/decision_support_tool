@@ -18,8 +18,8 @@ void goToSiteRoute(BuildContext context, String routeName) {
 
 /// Shared top navigation bar for the site's own pages (landing page,
 /// Instructions page, ...) — NOT used inside the PST tool itself, which has
-/// its own existing UI. Shows "Home", "Instructions", and "Open Tool",
-/// consistent across every page that uses it.
+/// its own existing UI. Shows "Home" and "Open Tool", consistent across
+/// every page that uses it.
 class SiteHeader extends StatelessWidget {
   const SiteHeader({super.key, required this.currentRoute});
 
@@ -89,10 +89,7 @@ class SiteHeader extends StatelessWidget {
     return Wrap(
       spacing: 24,
       runSpacing: 6,
-      children: [
-        _navLink(context, 'Home', '/'),
-        _navLink(context, 'Instructions', '/instructions'),
-      ],
+      children: [_navLink(context, 'Home', '/')],
     );
   }
 
