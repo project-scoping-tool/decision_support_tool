@@ -1277,7 +1277,14 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
         betterHighlight: _viewModel.isHighlightingBetterColumn,
         bestHighlight: _viewModel.isHighlightingBestColumn,
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
+      // The error message alone ("Null check operator used on a null
+      // value") never identifies which line threw it -- that operator
+      // appears nowhere in create_pdf.dart, so when this fires the `!` is
+      // inside the pdf/printing packages themselves, and only the stack
+      // trace can say where. Logged to the console so a report of this
+      // error can be matched to an exact source line.
+      debugPrint('Error generating PDF: $e\n$stackTrace');
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error generating PDF: $e'),
