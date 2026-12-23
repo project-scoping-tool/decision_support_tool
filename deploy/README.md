@@ -1,27 +1,29 @@
-# PST Test Deployments
+# PST Deployments
 
 This directory holds the local git checkouts that `../deploy.sh` builds,
-syncs, and publishes to the project's two test websites. It documents
-what each one is, how to deploy to it, and the configuration details
-that matter if something looks broken.
+syncs, and publishes to the project's two GitHub-Pages test websites, plus
+the scripts it uses to deploy to the real `pst-server` Apache box. It
+documents what each target is, how to deploy to it, and the configuration
+details that matter if something looks broken.
 
 Source of truth for all of this is `../deploy.sh` itself — if anything
 below ever looks out of date, the script wins.
 
 ## At a glance
 
-| | `auto-test` | `manual-test` |
-|---|---|---|
-| GitHub repo | [`project-scoping-tool/pst-auto-test-site`](https://github.com/project-scoping-tool/pst-auto-test-site) | [`project-scoping-tool/pst-test-site`](https://github.com/project-scoping-tool/pst-test-site) |
-| Website | https://pst-auto-test.edum8.us/ | https://pst-test.edum8.us/ |
-| Local checkout | `deploy/auto-test-site/` | `deploy/manual-test-site/` |
-| Deploy command | `./deploy.sh auto-test "message"` | `./deploy.sh manual-test "message"` |
-| Deploy branch | `main` | `main` |
-| Base href | `/` | `/` |
-| Auto-cloned if missing? | Yes (empty repo, nothing to lose) | No — must be cloned by hand once |
+| | `auto-test` | `manual-test` | `pst-server` |
+|---|---|---|---|
+| What it is | GitHub Pages | GitHub Pages | Real Apache box (`transit.ce.unlv.edu`, SSH alias `pst-server`) |
+| Website | https://pst-auto-test.edum8.us/ | https://pst-test.edum8.us/ | https://www.trc.unlv.edu/pst/ |
+| Deploy command | `./deploy.sh auto-test "message"` | `./deploy.sh manual-test "message"` | `./deploy.sh pst-server "message"` |
+| Rollback command | — (re-deploy an older commit) | — (re-deploy an older commit) | `./deploy.sh pst-server-rollback <release-name>` |
+| Base href | `/` | `/` | `/pst/` |
+| Requires a password prompt? | No | No | Yes — one `sudo` prompt per deploy/rollback, via `ssh -t` |
 
-Both sites also have a `production` branch in their repo. **`deploy.sh`
-never touches it** — every build/commit/push only ever happens on `main`.
+Both GitHub-Pages sites also have a `production` branch in their repo.
+**`deploy.sh` never touches it** — every build/commit/push only ever
+happens on `main`. `pst-server` has no git checkout or branch at all — see
+its own section below.
 
 ## Deploying
 
@@ -119,3 +121,125 @@ in this repo or `deploy.sh`.
 only the build and the git push. For a brand-new target repo, enable
 Pages yourself once (Settings → Pages → source = `main` branch, root)
 before the custom domain will work.
+
+## `pst-server` — a real Apache box, not GitHub Pages
+
+`https://www.trc.unlv.edu/pst/` is served by a single Apache vhost on
+`transit.ce.unlv.edu` (SSH alias `pst-server`, `ServerName
+transit.ce.unlv.edu` / `ServerAlias www.trc.unlv.edu`) whose
+`DocumentRoot` is `/var/www/html`. That same directory also holds the
+unrelated TRC homepage (`index.html`, `img/`) and another project,
+`ots/` — `pst/` is just one subdirectory among siblings, and `deploy.sh`
+never touches the other two. There is no GitHub Pages / webhook
+auto-deploy here, so `deploy.sh` does the file transfer itself over SSH.
+
+### Server directory structure
+
+```
+/var/www/html/                     (Apache DocumentRoot)
+├── index.html, img/                ← TRC homepage — never touched
+├── ots/                            ← unrelated project — never touched
+└── pst  →  symlink to one of the release dirs below
+
+/var/www/pst_releases/              (outside the DocumentRoot — never
+│                                     web-accessible)
+├── 000-original-live/              ← exact pre-migration content,
+│                                      kept forever as a rollback target
+├── <timestamp>/                    ← one directory per deploy, e.g.
+│                                      20261223-153000/
+├── deploy.log                      ← one line per deploy/rollback
+└── ...
+
+/home/metehan/pst-deploy-staging/<release>/   ← transient rsync landing
+                                                 spot, owned by the
+                                                 deploying user, deleted
+                                                 by promote.sh once
+                                                 promoted
+
+/var/backups/pst-pre-symlink-<timestamp>.tar.gz   ← independent tarball
+                                                      backup taken before
+                                                      the one-time
+                                                      migration, kept
+                                                      indefinitely
+```
+
+`Options FollowSymLinks` is already enabled globally for `/var/www/` in
+`apache2.conf`, so Apache follows the `pst` symlink with no config
+change. No server permissions, sudoers, or Apache config were changed to
+support any of this.
+
+### Deploying
+
+```bash
+./deploy.sh pst-server "Deploy message here"
+```
+
+1. Builds locally with `--base-href "/pst/"` (not `"/"` — this is a
+   subdirectory of an existing site, not a custom-domain root).
+2. `rsync`s the build to `/home/metehan/pst-deploy-staging/<release>/` on
+   the server (plain SSH key auth, no sudo needed — that directory is
+   owned by the deploying user).
+3. Copies `deploy/pst-server-scripts/promote.sh` to the server and runs
+   it via `ssh -t pst-server "sudo bash ..."`. **This is the one
+   privileged step, and it will prompt you for your `sudo` password,
+   interactively, every single time** — `-t` is what makes that possible
+   over a scripted SSH command; the password is never stored anywhere
+   (not in the script, not on disk, not cached by `deploy.sh`). It copies
+   the staged build into `/var/www/pst_releases/<release>/` and
+   atomically re-points the `/var/www/html/pst` symlink at it (`ln -s` +
+   `mv -T`, a single rename — never a window where the live site is
+   half-updated).
+
+### Rollback
+
+```bash
+./deploy.sh pst-server-rollback <release-name>
+```
+
+Atomically re-points the same symlink at an existing release under
+`/var/www/pst_releases/` — including `000-original-live`, the exact
+pre-migration state. No rebuild, no retransfer, one `sudo` prompt (same
+`ssh -t` mechanism as above). List available releases with:
+
+```bash
+ssh pst-server "ls /var/www/pst_releases"
+```
+
+### Backups
+
+Two independent copies of the exact pre-migration state exist, neither
+of which `deploy.sh` ever modifies or deletes:
+
+- `/var/www/pst_releases/000-original-live/` — the original directory
+  itself, moved (not copied) into the release scheme, so it also works
+  as an instant rollback target via the command above.
+- `/var/backups/pst-pre-symlink-<timestamp>.tar.gz` — a plain tarball,
+  completely independent of the release scheme, for the case where you
+  want to abandon this whole approach (see below). Both were verified
+  byte-for-byte identical to the live site (via `diff -rq` and served
+  content hashes, not just response headers) before and after the
+  one-time migration and the first test deploy/rollback — both passed.
+
+To fully abandon this scheme later and restore the original plain
+directory at `/var/www/html/pst` (not just roll back which release is
+live):
+
+```bash
+sudo rm /var/www/html/pst
+sudo mv /var/www/pst_releases/000-original-live /var/www/html/pst
+```
+
+or, if that directory is ever gone, restore from the tarball instead:
+
+```bash
+sudo rm -rf /var/www/html/pst
+sudo tar xzf /var/backups/pst-pre-symlink-<timestamp>.tar.gz -C /var/www/html
+```
+
+### Deploy log
+
+Every promote/rollback appends one line to
+`/var/www/pst_releases/deploy.log` (timestamp, release name, and for
+deploys, the message passed to `./deploy.sh pst-server "..."`) — this is
+what the "commit message" argument becomes here, since nothing is
+actually committed to git for this target.

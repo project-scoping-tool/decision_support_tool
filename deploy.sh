@@ -4,18 +4,27 @@
 #
 #   ./deploy.sh auto-test "Commit message"
 #   ./deploy.sh manual-test "Commit message"
+#   ./deploy.sh pst-server "Deploy message"
+#   ./deploy.sh pst-server-rollback <release-name>
 #
-# Each run builds the current Flutter source (no branch switching),
-# validates the output, syncs it into the target deployment checkout, and
-# then automatically runs `git add -A` / `git commit` / `git push origin
-# main` in that checkout — but only after verifying the checkout's remote
-# and current branch match exactly what's expected. If verification fails,
-# or the build/validation fails, the script stops immediately before
-# making any git change. If nothing changed, commit and push are skipped.
+# auto-test and manual-test: each run builds the current Flutter source
+# (no branch switching), validates the output, syncs it into the target
+# deployment checkout, and then automatically runs `git add -A` / `git
+# commit` / `git push origin main` in that checkout — but only after
+# verifying the checkout's remote and current branch match exactly what's
+# expected. If verification fails, or the build/validation fails, the
+# script stops immediately before making any git change. If nothing
+# changed, commit and push are skipped.
 #
 # A commit message is required for both commands; there is no default.
 # The "production" branch (and anything that isn't "main") is never
 # touched by this script, in either deployment checkout.
+#
+# pst-server: a real Apache box, not GitHub Pages, so there is no git
+# checkout and no commit/push at all. See deploy/README.md and
+# deploy/pst-server-scripts/ for the full design (release directories
+# outside the DocumentRoot, atomic symlink promote/rollback via `sudo`
+# over `ssh -t`, which will prompt for your sudo password interactively).
 #
 # deploy/manual-test-site is the one and only local git checkout this
 # script uses for project-scoping-tool/pst-test-site. It must already
@@ -57,6 +66,28 @@ MANUAL_TEST_BASE_HREF="/"
 # the same reason as AUTO_TEST_CNAME above: `flutter build web` doesn't
 # produce this file, so rsync --delete would otherwise remove it.
 MANUAL_TEST_CNAME="pst-test.edum8.us"
+
+# pst-server is a real Apache box (transit.ce.unlv.edu, aliased in
+# ~/.ssh/config as "pst-server"), not GitHub Pages, so there is no
+# git checkout here — deploy.sh builds locally, rsyncs the build to a
+# staging dir the deploying user already owns (no sudo needed for that
+# part), then runs the small promote.sh script on the server via
+# `ssh -t ... sudo ...` so sudo can prompt for a password interactively.
+# See deploy/pst-server-scripts/ and deploy/README.md for the full design.
+#
+# https://www.trc.unlv.edu/pst/ is served from DocumentRoot /var/www/html,
+# as a subdirectory alongside the unrelated TRC homepage and the OTS
+# project — so, unlike auto-test/manual-test, the base href must be the
+# subdirectory path, not "/".
+PST_SERVER_HOST="pst-server"
+PST_SERVER_BASE_HREF="/pst/"
+# Owned by the deploying user (no sudo needed to write here).
+PST_SERVER_STAGING_BASE="/home/metehan/pst-deploy-staging"
+# Deliberately OUTSIDE Apache's DocumentRoot (/var/www/html) so release
+# history and the deploy log are never web-accessible.
+PST_SERVER_RELEASES_DIR="/var/www/pst_releases"
+PST_SERVER_LIVE_LINK="/var/www/html/pst"
+PST_SERVER_SCRIPTS_DIR="$REPO_ROOT/deploy/pst-server-scripts"
 
 # Paths this script will never build into directly (build output always
 # goes to a throwaway raw-build dir first; it's rsynced into a deployment
@@ -264,8 +295,43 @@ EOF
   commit_and_push "$MANUAL_TEST_DIR" "$DEPLOY_BRANCH" "$message"
 }
 
+cmd_pst_server() {
+  local message="$1"
+  local release_name
+  release_name="$(date +%Y%m%d-%H%M%S)"
+
+  local raw_dir="$DEPLOY_ROOT/.pst-server-raw-build"
+  build_flutter "$PST_SERVER_BASE_HREF" "$raw_dir"
+  validate_build "$raw_dir" "$PST_SERVER_BASE_HREF"
+
+  local staging_dir="$PST_SERVER_STAGING_BASE/$release_name"
+  echo "==> Staging build on $PST_SERVER_HOST:$staging_dir"
+  ssh "$PST_SERVER_HOST" "mkdir -p '$PST_SERVER_STAGING_BASE'"
+  rsync -az --delete -e ssh "$raw_dir"/ "$PST_SERVER_HOST:$staging_dir/"
+  rm -rf "$raw_dir"
+
+  echo "==> Copying promote script to $PST_SERVER_HOST"
+  scp "$PST_SERVER_SCRIPTS_DIR/promote.sh" "$PST_SERVER_HOST:/home/metehan/.pst-deploy-promote.sh"
+
+  echo "==> Promoting release '$release_name' on $PST_SERVER_HOST (sudo password required)"
+  ssh -t "$PST_SERVER_HOST" "sudo bash /home/metehan/.pst-deploy-promote.sh '$staging_dir' '$release_name' '$message'"
+
+  echo "    Deployed release '$release_name' -> $PST_SERVER_HOST:$PST_SERVER_LIVE_LINK"
+}
+
+cmd_pst_server_rollback() {
+  local release_name="$1"
+
+  echo "==> Copying rollback script to $PST_SERVER_HOST"
+  scp "$PST_SERVER_SCRIPTS_DIR/rollback.sh" "$PST_SERVER_HOST:/home/metehan/.pst-deploy-rollback.sh"
+
+  echo "==> Rolling back to release '$release_name' on $PST_SERVER_HOST (sudo password required)"
+  ssh -t "$PST_SERVER_HOST" "sudo bash /home/metehan/.pst-deploy-rollback.sh '$release_name'"
+}
+
 usage() {
-  echo "Usage: $0 {auto-test|manual-test} \"Commit message\"" >&2
+  echo "Usage: $0 {auto-test|manual-test|pst-server} \"Commit message\"" >&2
+  echo "       $0 pst-server-rollback <release-name>" >&2
   exit 1
 }
 
@@ -273,11 +339,17 @@ TARGET="${1:-}"
 MESSAGE="${2:-}"
 
 case "$TARGET" in
-  auto-test|manual-test) ;;
+  auto-test|manual-test|pst-server|pst-server-rollback) ;;
   *) usage ;;
 esac
 
-if [[ -z "$MESSAGE" ]]; then
+if [[ "$TARGET" == "pst-server-rollback" ]]; then
+  if [[ -z "$MESSAGE" ]]; then
+    echo "ERROR: a release name is required: $0 pst-server-rollback <release-name>" >&2
+    echo "       List available releases: ssh $PST_SERVER_HOST \"ls $PST_SERVER_RELEASES_DIR\"" >&2
+    exit 1
+  fi
+elif [[ -z "$MESSAGE" ]]; then
   echo "ERROR: a commit message is required: $0 $TARGET \"Commit message\"" >&2
   exit 1
 fi
@@ -285,4 +357,6 @@ fi
 case "$TARGET" in
   auto-test) cmd_auto_test "$MESSAGE" ;;
   manual-test) cmd_manual_test "$MESSAGE" ;;
+  pst-server) cmd_pst_server "$MESSAGE" ;;
+  pst-server-rollback) cmd_pst_server_rollback "$MESSAGE" ;;
 esac
