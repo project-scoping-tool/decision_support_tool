@@ -37,4 +37,4 @@ abstract class Assets {
 ///
 /// Flip this instead of commenting out `_buildProjectAddressInput()` /
 /// `_buildWidgetAutoFillButton()` in question_section_page.dart.
-const bool enableAutoFillFeatures = true;
+const bool enableAutoFillFeatures = false;

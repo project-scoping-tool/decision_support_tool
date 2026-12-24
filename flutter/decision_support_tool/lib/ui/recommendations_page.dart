@@ -1,6 +1,7 @@
 import 'package:decision_support_tool/ui/recommendation_view_model.dart';
 import 'package:decision_support_tool/services/create_pdf.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Page for selecting recommendations
 class RecommendationsPage extends StatefulWidget {
@@ -978,7 +979,20 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
     }
   }
 
-  /// Bottom navigation row with Go To Step 2 and Print PDF buttons
+  /// Contact address for reporting a problem with Step 3's recommendations
+  /// or suggesting a source for them — the same address used for general
+  /// contact/questions on the landing page and site footer.
+  static const String _reportProblemEmail = 'vru@unlv.edu';
+
+  Future<void> _emailReportProblem() async {
+    final uri = Uri(scheme: 'mailto', path: _reportProblemEmail);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    }
+  }
+
+  /// Bottom navigation row with Go To Step 2, Report a Problem/Suggest a
+  /// Source, and Print PDF buttons
   Widget _buildBottomNavigationRow() {
     double fontSize = 16.0;
     double height = MediaQuery.of(context).size.height;
@@ -1006,6 +1020,25 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
                   style: TextStyle(fontSize: fontSize),
                   softWrap: false,
                 ),
+              ),
+            ),
+          ),
+        ),
+        // Report a Problem / Suggest a Source button
+        InkWell(
+          onTap: () {
+            _emailReportProblem();
+          },
+          child: IntrinsicWidth(
+            child: Container(
+              height: height * 0.05,
+              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+              color: Colors.amber[300],
+              alignment: Alignment.center,
+              child: Text(
+                'Report a Problem/Suggest a Source',
+                style: TextStyle(fontSize: fontSize),
+                softWrap: false,
               ),
             ),
           ),
