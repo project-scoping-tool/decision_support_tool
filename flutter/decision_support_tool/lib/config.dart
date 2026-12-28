@@ -18,7 +18,7 @@ const bool landingPageEnabled = true;
 /// `/decision-support`). Change this instead of hardcoding a path anywhere
 /// else in the app — `main.dart`, `landing_page.dart`, and
 /// `site_header.dart` all read this constant rather than a literal string.
-const String toolExtension = '/pst';
+const String toolExtension = '/tool';
 
 abstract class Assets {
   static const assessmentInfoDir = 'assets/assessment_info/';

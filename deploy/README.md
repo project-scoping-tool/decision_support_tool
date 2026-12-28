@@ -19,11 +19,12 @@ below ever looks out of date, the script wins.
 | Rollback command | — (re-deploy an older commit) | — (re-deploy an older commit) | `./deploy.sh pst-server-rollback <release-name>` |
 | Base href | `/` | `/` | `/pst/` |
 | Requires a password prompt? | No | No | Yes — one `sudo` prompt per deploy/rollback, via `ssh -t` |
+| GitHub history repo | `pst-auto-test-site` (is the deploy target) | `pst-test-site` (is the deploy target) | [`project-scoping-tool/pst-server`](https://github.com/project-scoping-tool/pst-server) (history mirror only — never serves anything) |
 
 Both GitHub-Pages sites also have a `production` branch in their repo.
 **`deploy.sh` never touches it** — every build/commit/push only ever
-happens on `main`. `pst-server` has no git checkout or branch at all — see
-its own section below.
+happens on `main`. `pst-server`'s repo is a plain history mirror, not a
+deployment target — see its own section below for what that means.
 
 ## Deploying
 
@@ -131,7 +132,9 @@ transit.ce.unlv.edu` / `ServerAlias www.trc.unlv.edu`) whose
 unrelated TRC homepage (`index.html`, `img/`) and another project,
 `ots/` — `pst/` is just one subdirectory among siblings, and `deploy.sh`
 never touches the other two. There is no GitHub Pages / webhook
-auto-deploy here, so `deploy.sh` does the file transfer itself over SSH.
+auto-deploy here, so `deploy.sh` does the file transfer itself over SSH —
+the only thing GitHub is used for on this target is the browsable history
+mirror described below, not serving anything.
 
 ### Server directory structure
 
@@ -188,7 +191,15 @@ support any of this.
    the staged build into `/var/www/pst_releases/<release>/` and
    atomically re-points the `/var/www/html/pst` symlink at it (`ln -s` +
    `mv -T`, a single rename — never a window where the live site is
-   half-updated).
+   half-updated). The live site is now fully deployed.
+4. Only after that promote succeeds: syncs the same build into
+   `deploy/pst-server-site/` (auto-cloned from
+   [`project-scoping-tool/pst-server`](https://github.com/project-scoping-tool/pst-server)
+   the first time, exactly like `auto-test`'s empty repo) and commits +
+   pushes it — see **GitHub history mirror** below. If this step fails
+   (e.g. no network to GitHub), the live deploy from step 3 has already
+   succeeded and is unaffected; just re-run `./deploy.sh pst-server
+   "..."` once the push can go through.
 
 ### Rollback
 
@@ -236,10 +247,29 @@ sudo rm -rf /var/www/html/pst
 sudo tar xzf /var/backups/pst-pre-symlink-<timestamp>.tar.gz -C /var/www/html
 ```
 
+### GitHub history mirror
+
+[`project-scoping-tool/pst-server`](https://github.com/project-scoping-tool/pst-server)
+is a plain history mirror, checked out locally at
+`deploy/pst-server-site/` (auto-cloned the first time you run
+`./deploy.sh pst-server`, the same way `auto-test`'s empty repo is —
+nothing to lose). **It is not a deployment target**: GitHub Pages is
+never enabled for it, there's no `CNAME`, and nothing is ever served from
+it — the live site is served entirely from
+`/var/www/pst_releases`/`/var/www/html/pst` on the server, as described
+above. All it gives you is what `auto-test`/`manual-test` already get for
+free from being GitHub Pages repos: a browsable commit per deploy, with
+real diffs, on github.com, using the same message you pass to
+`./deploy.sh pst-server "..."`. `pst-server-rollback` does not commit
+here — it only flips the live symlink, so the history mirror reflects
+what was *deployed*, not every rollback.
+
 ### Deploy log
 
-Every promote/rollback appends one line to
-`/var/www/pst_releases/deploy.log` (timestamp, release name, and for
-deploys, the message passed to `./deploy.sh pst-server "..."`) — this is
-what the "commit message" argument becomes here, since nothing is
-actually committed to git for this target.
+Two independent logs exist for this target, for two different purposes:
+
+- `/var/www/pst_releases/deploy.log` (on the server) — one line per
+  promote **and** rollback, used by `promote.sh`/`rollback.sh` themselves
+  as the on-server audit trail.
+- The GitHub history mirror above — one **commit** per promote (not
+  rollback), for browsing/diffing the actual deployed content over time.

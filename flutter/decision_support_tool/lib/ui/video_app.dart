@@ -32,9 +32,15 @@ class VideoApp extends StatelessWidget {
         onElementCreated: (Object iframe) {
           iframe as HTMLIFrameElement;
           iframe.src = 'https://drive.google.com/file/d/${videoId}/preview';
-          iframe.width = '480';
-          iframe.height = '640';
-          iframe.allow = 'autoplay';
+          // Fill whatever box Flutter actually allocates (the AspectRatio
+          // in QuestionInstructionsContent) instead of a hardcoded
+          // 480x640 -- a fixed *portrait* size conflicting with the
+          // actual *landscape* box it's displayed in is what made the
+          // player's own controls (play/pause/scrub bar) end up
+          // squashed/hard to use.
+          iframe.width = '100%';
+          iframe.height = '100%';
+          iframe.allow = 'autoplay; fullscreen';
         },
       ),
     );

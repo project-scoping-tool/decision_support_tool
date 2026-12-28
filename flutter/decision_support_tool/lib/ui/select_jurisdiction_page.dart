@@ -27,6 +27,13 @@ class _SelectJurisdictionPageState extends State<SelectJurisdictionPage> {
   double get _screenWidth => MediaQuery.of(context).size.width;
   double get _screenHeight => MediaQuery.of(context).size.height;
 
+  /// Below this width, a phone-sized screen rather than a desktop/tablet
+  /// one — used to give the AppBar title and radio option labels enough
+  /// room to read normally instead of truncating/breaking mid-word.
+  static const double _narrowBreakpoint = 600;
+
+  bool get _narrow => _screenWidth < _narrowBreakpoint;
+
   @override
   Widget build(BuildContext _) {
     // assert(widget.viewModel.staticData.value != null);
@@ -34,7 +41,22 @@ class _SelectJurisdictionPageState extends State<SelectJurisdictionPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Jurisdiction:     Choose the appropriate jurisdiction'),
+        // A single line with manual spacing ("Jurisdiction:     Choose...")
+        // has no room to wrap, so it just truncated with an ellipsis on
+        // narrow screens. A real title/subtitle instead fits comfortably
+        // at any width this app supports.
+        toolbarHeight: 64,
+        title: const Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Jurisdiction', style: TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              'Choose the appropriate jurisdiction',
+              style: TextStyle(fontSize: 13),
+            ),
+          ],
+        ),
         automaticallyImplyLeading: false,
       ),
       body: SingleChildScrollView(
@@ -122,10 +144,17 @@ class _SelectJurisdictionPageState extends State<SelectJurisdictionPage> {
   }
 
   Widget _buildWidgetRadioButtonContainer(int index, String jurisdiction) {
+    // These are already stacked one per line (not side-by-side), so the
+    // width cap below is only cosmetic -- it just keeps each option from
+    // stretching edge-to-edge on a wide desktop window. On a narrow
+    // screen that same cap (e.g. 160px at a 400px-wide phone) leaves too
+    // little room next to RadioListTile's own leading circle/padding for
+    // longer names like "Henderson" to even wrap at a word boundary, so
+    // they broke mid-word instead.
     return ConstrainedBox(
       constraints: BoxConstraints(
-        minWidth: _screenWidth * 0.15,
-        maxWidth: _screenWidth * 0.4,
+        minWidth: _narrow ? _screenWidth * 0.7 : _screenWidth * 0.15,
+        maxWidth: _narrow ? _screenWidth * 0.92 : _screenWidth * 0.4,
       ),
       child: RadioListTile<int>(title: Text(jurisdiction), value: index),
     );

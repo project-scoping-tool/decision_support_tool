@@ -36,6 +36,14 @@ class _AssessmentAppState extends State<AssessmentApp> {
   void initState() {
     super.initState();
     _pageController = PageController();
+    // Must happen before the listener below is attached, and before the
+    // PageView is built: this PageController always starts at page 0, but
+    // the view model is long-lived and may still have a stale non-zero
+    // `page` left over from a previous time this widget was mounted (see
+    // [AssessmentViewModel.resetToStart]). Resetting first keeps them in
+    // sync from the start, so later [goToNextPage]/[goToPreviousPage]
+    // calls compute their target relative to what's actually on screen.
+    _viewModel.resetToStart();
     _viewModel.load(); // Asynchronously load static data from the view model.
     _viewModel.page.addListener(_onChangePage);
     WidgetsBinding.instance.addPostFrameCallback((_) => _requestScrollFocusForActivePage());

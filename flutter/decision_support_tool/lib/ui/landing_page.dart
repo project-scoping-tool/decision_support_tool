@@ -70,20 +70,31 @@ class LandingPage extends StatelessWidget {
   // ---------------------------------------------------------------------
 
   Widget _buildHero(BuildContext context) {
+    // Unlike the header and "How It Works" below (which already reflow
+    // their *layout* on narrow screens), this hero never had any
+    // narrow-specific treatment, so its text stayed left-aligned even when
+    // the page is only as wide as the text itself — centering it here
+    // matches the common mobile pattern the rest of the page already
+    // leans on for its other narrow-screen adjustments.
+    final narrow = MediaQuery.of(context).size.width < SiteTheme.narrowBreakpoint;
+    final crossAxis = narrow ? CrossAxisAlignment.center : CrossAxisAlignment.start;
+    final textAlign = narrow ? TextAlign.center : TextAlign.start;
+
     return Container(
       width: double.infinity,
       color: SiteTheme.bgAlt,
       padding: const EdgeInsets.symmetric(vertical: 64),
       child: SiteWrap(
-        alignment: CrossAxisAlignment.start,
+        alignment: crossAxis,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: crossAxis,
             children: [
-              const Text(
+              Text(
                 'Infrastructure for Healthy Living',
-                style: TextStyle(
+                textAlign: textAlign,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
                   color: SiteTheme.textMuted,
@@ -112,16 +123,18 @@ class LandingPage extends StatelessWidget {
                     ),
                   ],
                 ),
+                textAlign: textAlign,
               ),
               const SizedBox(height: 20),
               ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 640),
-                child: const Text(
+                child: Text(
                   'A 3-step process to help create safer and healthier infrastructure '
                   'in the Las Vegas and Reno, Nevada metropolitan areas — integrating '
                   'health and equity into land use and infrastructure decisions to '
                   'promote safe, walkable, bikeable, and connected communities.',
-                  style: TextStyle(
+                  textAlign: textAlign,
+                  style: const TextStyle(
                     fontSize: 18,
                     color: SiteTheme.textMuted,
                     height: 1.5,
@@ -130,6 +143,7 @@ class LandingPage extends StatelessWidget {
               ),
               const SizedBox(height: 32),
               Wrap(
+                alignment: narrow ? WrapAlignment.center : WrapAlignment.start,
                 spacing: 16,
                 runSpacing: 12,
                 children: [

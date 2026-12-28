@@ -20,11 +20,15 @@
 # The "production" branch (and anything that isn't "main") is never
 # touched by this script, in either deployment checkout.
 #
-# pst-server: a real Apache box, not GitHub Pages, so there is no git
-# checkout and no commit/push at all. See deploy/README.md and
-# deploy/pst-server-scripts/ for the full design (release directories
-# outside the DocumentRoot, atomic symlink promote/rollback via `sudo`
-# over `ssh -t`, which will prompt for your sudo password interactively).
+# pst-server: a real Apache box, not GitHub Pages — the live site is never
+# served from git, it's served from the release directories/symlink on the
+# server itself (see deploy/README.md and deploy/pst-server-scripts/ for
+# that: atomic symlink promote/rollback via `sudo` over `ssh -t`, which
+# will prompt for your sudo password interactively). A git commit/push to
+# project-scoping-tool/pst-server.git happens too, but only as a
+# browsable history mirror of what was deployed — it is never the
+# deployment mechanism itself, and a failure pushing it never undoes an
+# already-successful live promote.
 #
 # deploy/manual-test-site is the one and only local git checkout this
 # script uses for project-scoping-tool/pst-test-site. It must already
@@ -88,6 +92,12 @@ PST_SERVER_STAGING_BASE="/home/metehan/pst-deploy-staging"
 PST_SERVER_RELEASES_DIR="/var/www/pst_releases"
 PST_SERVER_LIVE_LINK="/var/www/html/pst"
 PST_SERVER_SCRIPTS_DIR="$REPO_ROOT/deploy/pst-server-scripts"
+# History-mirror-only: a GitHub repo that records every pst-server deploy
+# as a commit, for visibility/diffing in a browser. Never used to serve
+# anything (no GitHub Pages, no CNAME) -- the live site is served from
+# PST_SERVER_RELEASES_DIR/PST_SERVER_LIVE_LINK on the server, above.
+PST_SERVER_REPO_URL="https://github.com/project-scoping-tool/pst-server.git"
+PST_SERVER_LOCAL_DIR="$DEPLOY_ROOT/pst-server-site"
 
 # Paths this script will never build into directly (build output always
 # goes to a throwaway raw-build dir first; it's rsynced into a deployment
@@ -300,6 +310,60 @@ cmd_pst_server() {
   local release_name
   release_name="$(date +%Y%m%d-%H%M%S)"
 
+  mkdir -p "$DEPLOY_ROOT"
+
+  if [[ ! -d "$PST_SERVER_LOCAL_DIR" ]]; then
+    echo "==> Cloning $PST_SERVER_REPO_URL into $PST_SERVER_LOCAL_DIR"
+    echo "    (this repo is new/empty on GitHub - zero commits, nothing to lose)"
+    # A genuinely history-less remote (no commits at all yet, as when
+    # this repo was just created) makes `git clone` itself exit non-zero
+    # with "ambiguous argument 'HEAD'" even though it still creates a
+    # perfectly usable local repo with origin correctly configured --
+    # there's just nothing to check out yet. Tolerate that one specific
+    # case; if clone didn't even create a .git directory, that's a real
+    # failure and must still stop the script.
+    git clone "$PST_SERVER_REPO_URL" "$PST_SERVER_LOCAL_DIR" || true
+    if [[ ! -d "$PST_SERVER_LOCAL_DIR/.git" ]]; then
+      echo "ERROR: failed to clone $PST_SERVER_REPO_URL into $PST_SERVER_LOCAL_DIR." >&2
+      exit 1
+    fi
+    git -C "$PST_SERVER_LOCAL_DIR" checkout -B "$DEPLOY_BRANCH" 2>/dev/null || true
+  fi
+
+  if git -C "$PST_SERVER_LOCAL_DIR" rev-parse --verify -q HEAD >/dev/null; then
+    # This checkout is only a history mirror (see the PST_SERVER_REPO_URL
+    # comment above) but still gets the same safety checks as every other
+    # deployment checkout, so a misconfigured remote/branch/dirty tree is
+    # caught before a build is wasted on it.
+    verify_checkout "$PST_SERVER_LOCAL_DIR" "$PST_SERVER_REPO_URL" "$DEPLOY_BRANCH"
+  else
+    # Nothing has ever been pushed to this repo yet, so there is no
+    # "origin/$DEPLOY_BRANCH" to compare against and no existing commit
+    # to be dirty relative to -- verify_checkout's usual in-sync/clean
+    # checks all assume at least one commit already exists, so they don't
+    # apply on this very first deploy. Just confirm the remote/branch are
+    # what's expected; the commit_and_push below establishes real history
+    # from here on, and every later deploy goes through the normal
+    # verify_checkout path above instead of this one.
+    echo "==> $PST_SERVER_LOCAL_DIR has no commits yet (first deploy to this repo) -- skipping the in-sync check"
+    local remote_url
+    remote_url="$(git -C "$PST_SERVER_LOCAL_DIR" remote get-url origin)"
+    if [[ "$remote_url" != "$PST_SERVER_REPO_URL" ]]; then
+      echo "ERROR: '$PST_SERVER_LOCAL_DIR' origin ('$remote_url') does not match expected '$PST_SERVER_REPO_URL'." >&2
+      exit 1
+    fi
+    # `rev-parse --abbrev-ref HEAD` (what verify_checkout uses) requires
+    # at least one commit to resolve and fails with the same "ambiguous
+    # argument 'HEAD'" error on a truly unborn branch; `symbolic-ref`
+    # reads the ref itself and works regardless of commit history.
+    local current_branch
+    current_branch="$(git -C "$PST_SERVER_LOCAL_DIR" symbolic-ref --short HEAD)"
+    if [[ "$current_branch" != "$DEPLOY_BRANCH" ]]; then
+      echo "ERROR: '$PST_SERVER_LOCAL_DIR' is on branch '$current_branch', expected '$DEPLOY_BRANCH'." >&2
+      exit 1
+    fi
+  fi
+
   local raw_dir="$DEPLOY_ROOT/.pst-server-raw-build"
   build_flutter "$PST_SERVER_BASE_HREF" "$raw_dir"
   validate_build "$raw_dir" "$PST_SERVER_BASE_HREF"
@@ -308,7 +372,6 @@ cmd_pst_server() {
   echo "==> Staging build on $PST_SERVER_HOST:$staging_dir"
   ssh "$PST_SERVER_HOST" "mkdir -p '$PST_SERVER_STAGING_BASE'"
   rsync -az --delete -e ssh "$raw_dir"/ "$PST_SERVER_HOST:$staging_dir/"
-  rm -rf "$raw_dir"
 
   echo "==> Copying promote script to $PST_SERVER_HOST"
   scp "$PST_SERVER_SCRIPTS_DIR/promote.sh" "$PST_SERVER_HOST:/home/metehan/.pst-deploy-promote.sh"
@@ -317,6 +380,14 @@ cmd_pst_server() {
   ssh -t "$PST_SERVER_HOST" "sudo bash /home/metehan/.pst-deploy-promote.sh '$staging_dir' '$release_name' '$message'"
 
   echo "    Deployed release '$release_name' -> $PST_SERVER_HOST:$PST_SERVER_LIVE_LINK"
+
+  # Recorded only after the live promote above has already succeeded --
+  # this is a history mirror, not the deployment itself, so a failure
+  # here (e.g. pushing to GitHub) must never read as the deploy failing.
+  echo "==> Recording release '$release_name' in $PST_SERVER_REPO_URL"
+  rsync -a --delete --exclude='.git' "$raw_dir"/ "$PST_SERVER_LOCAL_DIR"/
+  rm -rf "$raw_dir"
+  commit_and_push "$PST_SERVER_LOCAL_DIR" "$DEPLOY_BRANCH" "$message"
 }
 
 cmd_pst_server_rollback() {

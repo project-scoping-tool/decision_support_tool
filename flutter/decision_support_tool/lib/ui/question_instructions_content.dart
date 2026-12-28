@@ -53,10 +53,32 @@ class QuestionInstructionsContent extends StatelessWidget {
               padding: const EdgeInsets.all(12.0),
               child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: videoMaxWidth),
-                // Matches the PST's existing video aspect ratio.
-                child: AspectRatio(
-                  aspectRatio: 16 / 11,
-                  child: VideoApp(videoId: questionInfo.videoId),
+                child: Column(
+                  children: [
+                    // Matches the PST's existing video aspect ratio.
+                    AspectRatio(
+                      aspectRatio: 16 / 11,
+                      child: VideoApp(videoId: questionInfo.videoId),
+                    ),
+                    // The embedded preview above is Google Drive's own
+                    // cross-origin player -- confirmed its play/pause
+                    // doesn't respond at all at the sizes this app can
+                    // give it (neither the control bar nor clicking the
+                    // video itself), while Drive's own full-page viewer
+                    // (what this opens) works normally. Surfaced directly
+                    // here instead of leaving it as the small, easy-to-miss
+                    // expand icon inside the embedded player itself.
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4.0),
+                      child: TextButton.icon(
+                        onPressed: () => openExternalLink(
+                          'https://drive.google.com/file/d/${questionInfo.videoId}/view',
+                        ),
+                        icon: const Icon(Icons.open_in_new, size: 16.0),
+                        label: const Text('Open video in new tab'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

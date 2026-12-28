@@ -180,6 +180,17 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   double get _screenWidth => MediaQuery.of(context).size.width;
   double get _screenHeight => MediaQuery.of(context).size.height;
 
+  /// Below this width, a phone-sized screen rather than a desktop/tablet
+  /// one. The three-column table (Question / Domain / Points, plus the
+  /// answer scale inside the Question column) is sized off percentages of
+  /// the screen width, which scales the *columns* but not their fixed
+  /// content (e.g. a 10-option answer scale) -- below this breakpoint
+  /// that content simply doesn't fit, so each question switches to a
+  /// single stacked card instead of a table row.
+  static const double _narrowBreakpoint = 700;
+
+  bool get _narrow => _screenWidth < _narrowBreakpoint;
+
   /// AppBar title text, keyed by section: Step 1 assesses existing need,
   /// Step 2 assesses existing infrastructure.
   static const _sectionTitles = [
@@ -216,13 +227,34 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(_sectionTitle),
-            Text('Jurisdiction:     $_jurisdiction'),
-          ],
-        ),
+        // Side-by-side (one Row, spaceBetween) has no room to coexist on a
+        // phone-width screen -- it was overflowing. Stacked, each line can
+        // use the full width and just ellipsizes if it's still too long.
+        toolbarHeight: _narrow ? 64 : kToolbarHeight,
+        title: _narrow
+            ? Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _sectionTitle,
+                    style: const TextStyle(fontSize: 14),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    'Jurisdiction: $_jurisdiction',
+                    style: const TextStyle(fontSize: 12),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(_sectionTitle),
+                  Text('Jurisdiction:     $_jurisdiction'),
+                ],
+              ),
         automaticallyImplyLeading: false,
       ),
       body: _buildWidgetBody(),
@@ -340,6 +372,34 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
     final textColor = Colors.white;
     final fontSize = 16.0;
 
+    // On narrow screens there are no Domain/Points columns to label at all
+    // (each question becomes a single stacked card instead), so this is
+    // just the section banner on its own.
+    if (_narrow) {
+      return Container(
+        width: double.infinity,
+        padding: EdgeInsets.symmetric(horizontal: _screenWidth * 0.03),
+        child: ColoredBox(
+          color: bgColor,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              vertical: _screenHeight * 0.02,
+              horizontal: 12.0,
+            ),
+            child: Text(
+              'Existing Needs Assessment',
+              style: TextStyle(
+                color: textColor,
+                fontSize: fontSize,
+                letterSpacing: 1.0,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: EdgeInsets.symmetric(
         horizontal: MediaQuery.of(context).size.width * 0.03,
@@ -416,6 +476,22 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   Widget _buildWidgetQuestion(int questionIndex) {
     final backgroundColor = _getCellBgColor(questionIndex);
 
+    if (_narrow) {
+      return Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: _screenWidth * 0.03,
+          vertical: 6.0,
+        ),
+        child: ColoredBox(
+          color: backgroundColor,
+          child: Padding(
+            padding: const EdgeInsets.all(10.0),
+            child: _buildWidgetQuestionCardNarrow(questionIndex),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: EdgeInsets.symmetric(horizontal: _screenWidth * 0.03),
       child: ColoredBox(
@@ -433,6 +509,105 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
           ),
         ),
       ),
+    );
+  }
+
+  /// Single stacked card for one question, used below [_narrowBreakpoint]
+  /// in place of the desktop Question/Domain/Points table row — Domain and
+  /// Points (table columns 2 and 3) become small badges above the question
+  /// text instead of side columns, and the answer options (inside table
+  /// column 1) switch from a single non-wrapping [Row] to a [Wrap] (see
+  /// [_buildWidgetAnswersRow]) so they flow onto as many lines as needed
+  /// instead of overflowing.
+  Widget _buildWidgetQuestionCardNarrow(int questionIndex) {
+    final questionInfo = _questionInfos[questionIndex];
+    final fontSize = 16.0;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8.0,
+          runSpacing: 4.0,
+          children: [
+            _buildWidgetMiniBadge('Domain', questionInfo.domain),
+            _buildWidgetPointsBadge(questionIndex),
+          ],
+        ),
+        const SizedBox(height: 8.0),
+        Text(
+          'Q${questionIndex + 1}: ${questionInfo.questionText}',
+          style: TextStyle(fontSize: fontSize),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 4.0),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${questionInfo.useUrl} ',
+                style: TextStyle(fontSize: fontSize),
+              ),
+              TextButton(
+                onPressed: () => openExternalLink(questionInfo.url),
+                child: Text(
+                  'available here',
+                  style: TextStyle(fontSize: fontSize),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (questionInfo.hint != "")
+          Padding(
+            padding: const EdgeInsets.only(top: 4.0),
+            child: Text(
+              questionInfo.hint,
+              style: TextStyle(fontSize: fontSize, fontStyle: FontStyle.italic),
+            ),
+          ),
+        const SizedBox(height: 6.0),
+        _buildWidgetInstructions(questionIndex),
+        const SizedBox(height: 8.0),
+        if (enableAutoFillFeatures) _buildWidgetAutoFillButton(questionIndex),
+        if (enableAutoFillFeatures) const SizedBox(height: 8.0),
+        Text(
+          questionInfo.answerLeadingHeader,
+          style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 6.0),
+        _buildWidgetAnswersRow(questionIndex),
+      ],
+    );
+  }
+
+  Widget _buildWidgetMiniBadge(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+      decoration: BoxDecoration(
+        color: Colors.blue[100],
+        borderRadius: BorderRadius.circular(6.0),
+      ),
+      child: Text(
+        '$label: $value',
+        style: const TextStyle(fontSize: 13.0, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  /// Same numerator/max-points text as [_buildWidgetQuestionCell3]'s
+  /// "Points" column, just rendered as a badge instead of a table cell.
+  Widget _buildWidgetPointsBadge(int questionIndex) {
+    final questionInfo = _questionInfos[questionIndex];
+    final pointsMax = questionInfo.answers[questionInfo.answers.length - 1].points;
+    return ValueListenableBuilder(
+      valueListenable: _viewModel.selectedAnswerIndices[questionIndex],
+      builder: (_, selectedIndex, _) {
+        final numerator = (selectedIndex != null)
+            ? '${questionInfo.answers[selectedIndex].points}'
+            : '';
+        return _buildWidgetMiniBadge('Points', '$numerator/$pointsMax');
+      },
     );
   }
 
@@ -610,11 +785,27 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   /// surfaces can never show different content for the same question.
   Widget _buildWidgetExpandedSectionContents(int questionIndex) {
     final questionInfo = _questionInfos[questionIndex];
+    // Both the 48px side padding and the 0.7 width fraction below were
+    // sized for the old desktop layout, where this sits inside the much
+    // wider ~80%-of-screen Question column. In the narrow stacked card
+    // (which is close to full card width, no competing side columns),
+    // the same fixed padding and fraction left the video and its
+    // play/pause/scrub controls uselessly small.
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5.0, horizontal: 48.0),
+      padding: EdgeInsets.symmetric(
+        vertical: 5.0,
+        horizontal: _narrow ? 4.0 : 48.0,
+      ),
       child: QuestionInstructionsContent(
         questionInfo: questionInfo,
-        videoMaxWidth: MediaQuery.of(context).size.width * 0.94 * 0.7,
+        // Google Drive's own embedded preview player (a cross-origin
+        // iframe we can't restyle) switches to a reduced control bar
+        // below some internal width threshold of its own -- giving it
+        // as much of the available width as possible is the only lever
+        // we have over that from here.
+        videoMaxWidth: _narrow
+            ? _screenWidth * 0.94 - 8.0
+            : _screenWidth * 0.94 * 0.7,
       ),
     );
   }
@@ -624,9 +815,8 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
     final backgroundColor = _getCellBgColor(questionIndex);
     return ValueListenableBuilder(
       valueListenable: _viewModel.selectedAnswerIndices[questionIndex],
-      builder: (_, selectedIndex, _) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
+      builder: (_, selectedIndex, _) {
+        final optionWidgets = [
           for (final (i, answer) in questionInfo.answers.indexed)
             Container(
               child: InkWell(
@@ -658,8 +848,27 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
                 ),
               ),
             ),
-        ],
-      ),
+        ];
+
+        // A non-wrapping Row of (sometimes 10+) options has a real minimum
+        // width that doesn't fit a phone screen no matter how the table
+        // around it is laid out -- Wrap lets them flow onto as many lines
+        // as needed instead of overflowing. Desktop keeps the exact
+        // original Row/spaceEvenly layout, unchanged.
+        if (_narrow) {
+          return Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8.0,
+            runSpacing: 8.0,
+            children: optionWidgets,
+          );
+        }
+
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: optionWidgets,
+        );
+      },
     );
   }
 
@@ -703,6 +912,34 @@ class _QuestionSectionPageState extends State<QuestionSectionPage> {
   Widget _buildWidgetTotalPointsSum() {
     double fontSize = 16.0;
     Color backgroundColor = Colors.blue[200]!;
+
+    if (_narrow) {
+      return Column(
+        children: [
+          Container(
+            width: _screenWidth * 0.94,
+            height: 5.0,
+            color: Colors.black,
+          ),
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: _screenWidth * 0.03,
+              vertical: _screenHeight * 0.015,
+            ),
+            color: backgroundColor,
+            alignment: Alignment.center,
+            child: ListenableBuilder(
+              listenable: _viewModel.anyAnswerChanged,
+              builder: (_, _) => Text(
+                'Total Points: ${_viewModel.pointsSum}',
+                style: TextStyle(fontSize: fontSize, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+          Padding(padding: EdgeInsets.only(top: _screenHeight * 0.05)),
+        ],
+      );
+    }
 
     return Column(
       children: [

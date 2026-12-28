@@ -30,6 +30,17 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
   RecommendationsViewModel get _viewModel => widget.viewModel;
   String get _jurisdiction => widget.viewModel.assessmentInfo.jurisdiction;
 
+  double get _screenWidth => MediaQuery.of(context).size.width;
+
+  /// Below this width, a phone-sized screen rather than a desktop/tablet
+  /// one -- same breakpoint and reasoning as question_section_page.dart's
+  /// Step 1/2 tables: the five-column table (Category / Good / Better /
+  /// Best / Justification) is sized off percentages of screen width, which
+  /// scales the columns but not the radio-button options and free-text
+  /// justification inside them, so below this width each category becomes
+  /// a single stacked card instead of a table row.
+  bool get _narrow => _screenWidth < 700;
+
   // Text controllers for justification fields
   late List<TextEditingController> _justificationControllers;
 
@@ -107,6 +118,10 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        // Matches the same fix on Step 1/2's AppBar (question_section_page
+        // .dart): side-by-side (one Row, spaceBetween) has no room to
+        // coexist on a phone-width screen.
+        toolbarHeight: _narrow ? 64 : kToolbarHeight,
         title: _buildWidgetAppBarTitle(title, _jurisdiction),
         automaticallyImplyLeading: false,
       ),
@@ -124,6 +139,25 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
   }
 
   Widget _buildWidgetAppBarTitle(String title, String jurisdiction) {
+    if (_narrow) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(fontSize: 14),
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            'Jurisdiction: $jurisdiction',
+            style: const TextStyle(fontSize: 12),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      );
+    }
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [Text(title), Text('Jurisdiction:     $jurisdiction')],
@@ -184,6 +218,23 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
 
   Widget _buildWidgetHeader() {
     double width = MediaQuery.of(context).size.width * 0.94;
+
+    // Side-by-side (spaceEvenly) has no room for both the recommendation
+    // summary and the legend on a phone-width screen -- that's what was
+    // clipping "Recommended"/"Not Recommended" in the legend.
+    if (_narrow) {
+      return SizedBox(
+        width: width,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildWidgetPreviousPoints(),
+            const SizedBox(height: 12.0),
+            _buildWidgetLegend(),
+          ],
+        ),
+      );
+    }
 
     return SizedBox(
       width: width,
@@ -325,6 +376,11 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
     double fontSize = 16.0;
     Color highHardColor = Colors.greenAccent[700]!;
     Color lowHardColor = Colors.blueGrey;
+
+    // No column headers to label on narrow screens -- each category
+    // becomes a self-labeled stacked card instead (see _buildCategoryRow),
+    // so this row has nothing left to show.
+    if (_narrow) return const SizedBox.shrink();
 
     return Column(
       children: [
@@ -486,6 +542,52 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
       bgColor = lowSoftColor;
     }
 
+    if (_narrow) {
+      return Container(
+        margin: EdgeInsets.symmetric(
+          horizontal: _screenWidth * 0.03,
+          vertical: 6.0,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildCategoryNameCell(
+              categoryIndex,
+              category.categoryTitle,
+              double.infinity,
+              bgColor,
+            ),
+            const SizedBox(height: 3.0),
+            _buildOptionsSectionNarrow(
+              'Good for health promotion',
+              categoryIndex,
+              0,
+              category.goodHealth,
+              goodColor,
+            ),
+            const SizedBox(height: 3.0),
+            _buildOptionsSectionNarrow(
+              'Better for health promotion',
+              categoryIndex,
+              1,
+              category.betterHealth,
+              betterColor,
+            ),
+            const SizedBox(height: 3.0),
+            _buildOptionsSectionNarrow(
+              'Best for health promotion',
+              categoryIndex,
+              2,
+              category.bestHealth,
+              bestColor,
+            ),
+            const SizedBox(height: 3.0),
+            _buildJustificationCell(categoryIndex, double.infinity, bgColor),
+          ],
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: MediaQuery.of(context).size.width * 0.03,
@@ -528,6 +630,42 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
             _buildJustificationCell(categoryIndex, width * 0.2, bgColor),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Good/Better/Best options for one category, used below
+  /// [_narrowBreakpoint] in place of a desktop column (see
+  /// [_buildOptionsColumn]) -- reuses the exact same [_buildOptionRow]
+  /// interaction logic, just with a label above it and full card width
+  /// instead of a column-relative one.
+  Widget _buildOptionsSectionNarrow(
+    String label,
+    int categoryIndex,
+    int columnType,
+    List<String> options,
+    Color bgColor,
+  ) {
+    return Container(
+      width: double.infinity,
+      color: bgColor,
+      padding: const EdgeInsets.all(8.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(fontSize: 13.0, fontWeight: FontWeight.bold),
+          ),
+          for (var i = 0; i < options.length; i++)
+            _buildOptionRow(
+              categoryIndex,
+              columnType,
+              i,
+              options[i],
+              expandText: true,
+            ),
+        ],
       ),
     );
   }
@@ -576,65 +714,77 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
     int categoryIndex,
     int columnType,
     int optionIndex,
-    String optionText,
-  ) {
-    double width = MediaQuery.of(context).size.width * 0.94;
+    String optionText, {
+    bool expandText = false,
+  }) {
+    void onSelect(int? value) {
+      setState(() {
+        if (_radioValues[categoryIndex][columnType][optionIndex] != value) {
+          _radioValues[categoryIndex][columnType][optionIndex] = value ?? -1;
+          if (value != null && value != -1) {
+            _logicRadioValues(
+              _getColumnName(columnType),
+              categoryIndex,
+              optionIndex,
+            );
+          }
+        } else {
+          _radioValues[categoryIndex][columnType][optionIndex] = -1;
+        }
+      });
+    }
+
+    final radio = Radio(
+      toggleable: true,
+      value: optionIndex,
+      groupValue: _radioValues[categoryIndex][columnType][optionIndex],
+      onChanged: onSelect,
+    );
+
+    final tappableText = InkWell(
+      onTap: () => onSelect(
+        _radioValues[categoryIndex][columnType][optionIndex] == optionIndex
+            ? -1
+            : optionIndex,
+      ),
+      child: Container(
+        padding: EdgeInsets.all(5.0),
+        // Callers outside the narrow layout don't pass expandText, so
+        // this keeps the exact original column-relative fixed width.
+        width: expandText
+            ? null
+            : MediaQuery.of(context).size.width * 0.94 * 0.15,
+        child: Text(
+          optionText,
+          overflow: expandText ? TextOverflow.visible : TextOverflow.clip,
+          softWrap: expandText,
+          style: TextStyle(fontSize: 13.0),
+        ),
+      ),
+    );
+
+    // A Wrap gives its children unbounded width, so the fixed-width
+    // Container above fits it fine -- but "expand to fill the available
+    // width" (what the narrow full-width card needs) only works via
+    // Expanded inside a Row with an actual bounded width, not by handing
+    // the Container an unbounded/infinite one.
+    if (expandText) {
+      return Padding(
+        padding: EdgeInsets.all(10.0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [radio, Expanded(child: tappableText)],
+        ),
+      );
+    }
 
     return Padding(
       padding: EdgeInsets.all(10.0),
       child: Wrap(
         children: [
-          Radio(
-            toggleable: true,
-            value: optionIndex,
-            groupValue: _radioValues[categoryIndex][columnType][optionIndex],
-            onChanged: (int? value) {
-              setState(() {
-                if (_radioValues[categoryIndex][columnType][optionIndex] !=
-                    value) {
-                  _radioValues[categoryIndex][columnType][optionIndex] =
-                      value ?? -1;
-                  if (value != null && value != -1) {
-                    _logicRadioValues(
-                      _getColumnName(columnType),
-                      categoryIndex,
-                      optionIndex,
-                    );
-                  }
-                } else {
-                  _radioValues[categoryIndex][columnType][optionIndex] = -1;
-                }
-              });
-            },
-          ),
+          radio,
           Padding(padding: EdgeInsets.only(left: 10.0)),
-          InkWell(
-            onTap: () {
-              setState(() {
-                if (_radioValues[categoryIndex][columnType][optionIndex] !=
-                    optionIndex) {
-                  _radioValues[categoryIndex][columnType][optionIndex] =
-                      optionIndex;
-                  _logicRadioValues(
-                    _getColumnName(columnType),
-                    categoryIndex,
-                    optionIndex,
-                  );
-                } else {
-                  _radioValues[categoryIndex][columnType][optionIndex] = -1;
-                }
-              });
-            },
-            child: Container(
-              padding: EdgeInsets.all(5.0),
-              width: width * 0.15,
-              child: Text(
-                optionText,
-                overflow: TextOverflow.clip,
-                style: TextStyle(fontSize: 13.0),
-              ),
-            ),
-          ),
+          tappableText,
         ],
       ),
     );
@@ -996,74 +1146,89 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
   Widget _buildBottomNavigationRow() {
     double fontSize = 16.0;
     double height = MediaQuery.of(context).size.height;
-    double width = MediaQuery.of(context).size.width * 0.94;
 
+    Widget navButton({
+      required String label,
+      required Color color,
+      required VoidCallback onTap,
+    }) {
+      final content = Container(
+        height: height * 0.05,
+        padding: const EdgeInsets.symmetric(horizontal: 20.0),
+        color: color,
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: fontSize),
+          // Sized to fit its own line when sitting beside the other
+          // buttons (desktop); when stacked full-width on narrow screens
+          // instead (see below), left free to wrap so the longest label
+          // ("Report a Problem/Suggest a Source") can never overflow
+          // regardless of exact text metrics.
+          softWrap: _narrow,
+        ),
+      );
+
+      return InkWell(
+        onTap: onTap,
+        // Forcing full width (rather than just leaving softWrap: true)
+        // is what actually gives the Text a bounded width to wrap
+        // against -- a Container with no explicit width just shrinks to
+        // its child's natural single-line size regardless of softWrap.
+        child: _narrow
+            ? SizedBox(width: double.infinity, child: content)
+            : IntrinsicWidth(child: content),
+      );
+    }
+
+    final goToStep2Button = navButton(
+      label: 'Go To Step 2',
+      color: Colors.deepPurple[200]!,
+      onTap: () => _viewModel.goToPreviousPage(),
+    );
+    final reportProblemButton = navButton(
+      label: 'Report a Problem/Suggest a Source',
+      color: Colors.amber[300]!,
+      onTap: _emailReportProblem,
+    );
+    final printPdfButton = navButton(
+      label: 'Print PDF',
+      color: Colors.red,
+      onTap: _showPrintDialog,
+    );
+
+    // The longest label ("Report a Problem/Suggest a Source") has no room
+    // to share a line with the other two buttons on a phone-width screen
+    // -- that's what was overflowing. Stacked, each button gets the full
+    // row width.
+    if (_narrow) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: _screenWidth * 0.04),
+        child: Column(
+          children: [
+            goToStep2Button,
+            const SizedBox(height: 10.0),
+            reportProblemButton,
+            const SizedBox(height: 10.0),
+            printPdfButton,
+          ],
+        ),
+      );
+    }
+
+    final width = _screenWidth * 0.94;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        // Go To Step 2 button
         Padding(
           padding: EdgeInsets.only(left: width * 0.04),
-          child: InkWell(
-            onTap: () {
-              // Go back to Step 2
-              _viewModel.goToPreviousPage();
-            },
-            child: IntrinsicWidth(
-              child: Container(
-                height: height * 0.05,
-                padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                color: Colors.deepPurple[200],
-                alignment: Alignment.center,
-                child: Text(
-                  'Go To Step 2',
-                  style: TextStyle(fontSize: fontSize),
-                  softWrap: false,
-                ),
-              ),
-            ),
-          ),
+          child: goToStep2Button,
         ),
-        // Report a Problem / Suggest a Source button
-        InkWell(
-          onTap: () {
-            _emailReportProblem();
-          },
-          child: IntrinsicWidth(
-            child: Container(
-              height: height * 0.05,
-              padding: const EdgeInsets.symmetric(horizontal: 20.0),
-              color: Colors.amber[300],
-              alignment: Alignment.center,
-              child: Text(
-                'Report a Problem/Suggest a Source',
-                style: TextStyle(fontSize: fontSize),
-                softWrap: false,
-              ),
-            ),
-          ),
-        ),
-        // Print PDF button
+        reportProblemButton,
         Padding(
           padding: EdgeInsets.only(right: width * 0.04),
-          child: InkWell(
-            onTap: () {
-              _showPrintDialog();
-            },
-            child: IntrinsicWidth(
-              child: Container(
-                alignment: Alignment.center,
-                color: Colors.red,
-                height: height * 0.05,
-                padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                child: Text(
-                  'Print PDF',
-                  style: TextStyle(fontSize: fontSize),
-                  softWrap: false,
-                ),
-              ),
-            ),
-          ),
+          child: printPdfButton,
         ),
       ],
     );
@@ -1082,147 +1247,228 @@ class _RecommendationsPageState extends State<RecommendationsPage> {
     DateTime today = DateTime.now();
     currentDate = '${today.month}/${today.day}/${today.year}';
 
+    Widget buildCancelPrintRow() {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          TextButton(
+            onPressed: () {
+              nameController.dispose();
+              projectController.dispose();
+              Navigator.pop(context);
+            },
+            child: Text('Cancel', style: TextStyle(fontSize: 20.0)),
+          ),
+          TextButton(
+            onPressed: () async {
+              String evaluator = nameController.text.isEmpty
+                  ? '<N/A>'
+                  : nameController.text;
+              String projectName = projectController.text.isEmpty
+                  ? '<N/A>'
+                  : projectController.text;
+
+              nameController.dispose();
+              projectController.dispose();
+              Navigator.pop(context);
+
+              // Generate PDF
+              await _generatePDF(evaluator, projectName, currentDate);
+            },
+            child: Text('Print', style: TextStyle(fontSize: 20.0)),
+          ),
+        ],
+      );
+    }
+
+    // The desktop layout below sizes everything off percentages of the
+    // *full screen* width/height, which works for a dialog sized for a
+    // desktop window but leaves almost no room on a phone-width screen --
+    // that's what was squeezing "Name of Evaluator:" down to a column a
+    // few characters wide and forcing it to wrap mid-word. On narrow
+    // screens, label-above-field (not beside it) and a width that's a
+    // real majority of the screen avoids needing any such fraction at all.
+    Widget buildNarrowContent() {
+      return SizedBox(
+        width: _screenWidth * 0.86,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Name of Evaluator:',
+              style: TextStyle(
+                color: Colors.black,
+                fontSize: fontSize,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6.0),
+            TextField(
+              controller: nameController,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: TextStyle(fontSize: fontSize),
+            ),
+            const SizedBox(height: 16.0),
+            Text(
+              'Name of Project:',
+              style: TextStyle(
+                color: Colors.black,
+                fontSize: fontSize,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6.0),
+            TextField(
+              controller: projectController,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: TextStyle(fontSize: fontSize),
+            ),
+            const SizedBox(height: 16.0),
+            Row(
+              children: [
+                Text(
+                  'Date: ',
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  currentDate,
+                  style: TextStyle(
+                    color: Colors.black,
+                    fontSize: fontSize,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20.0),
+            buildCancelPrintRow(),
+          ],
+        ),
+      );
+    }
+
+    Widget buildWideContent() {
+      return Container(
+        width: width * 0.4,
+        height: height * 0.5,
+        decoration: BoxDecoration(
+          shape: BoxShape.rectangle,
+          color: const Color(0xFFFFFFFF),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Container(
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: width * 0.1,
+                      child: Text(
+                        'Name of Evaluator:',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Padding(padding: EdgeInsets.only(left: 20.0)),
+                    SizedBox(
+                      width: width * 0.2,
+                      child: TextField(
+                        controller: nameController,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        style: TextStyle(fontSize: fontSize),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Container(
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: width * 0.1,
+                      child: Text(
+                        'Name of Project:',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Padding(padding: EdgeInsets.only(left: 20.0)),
+                    SizedBox(
+                      width: width * 0.2,
+                      child: TextField(
+                        controller: projectController,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        style: TextStyle(fontSize: fontSize),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Container(
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: width * 0.1,
+                      child: Text(
+                        'Date:',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                    Padding(padding: EdgeInsets.only(left: 20.0)),
+                    SizedBox(
+                      width: width * 0.2,
+                      child: Text(
+                        currentDate,
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: fontSize,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            buildCancelPrintRow(),
+          ],
+        ),
+      );
+    }
+
     showDialog(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        content: Container(
-          width: width * 0.4,
-          height: height * 0.5,
-          decoration: BoxDecoration(
-            shape: BoxShape.rectangle,
-            color: const Color(0xFFFFFFFF),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.start,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Container(
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: width * 0.1,
-                        child: Text(
-                          'Name of Evaluator:',
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: fontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      Padding(padding: EdgeInsets.only(left: 20.0)),
-                      SizedBox(
-                        width: width * 0.2,
-                        child: TextField(
-                          controller: nameController,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          style: TextStyle(fontSize: fontSize),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Container(
-                  alignment: Alignment.centerLeft,
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: width * 0.1,
-                        child: Text(
-                          'Name of Project:',
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: fontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      Padding(padding: EdgeInsets.only(left: 20.0)),
-                      SizedBox(
-                        width: width * 0.2,
-                        child: TextField(
-                          controller: projectController,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          style: TextStyle(fontSize: fontSize),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Container(
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: width * 0.1,
-                        child: Text(
-                          'Date:',
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: fontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      Padding(padding: EdgeInsets.only(left: 20.0)),
-                      SizedBox(
-                        width: width * 0.2,
-                        child: Text(
-                          currentDate,
-                          style: TextStyle(
-                            color: Colors.black,
-                            fontSize: fontSize,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  TextButton(
-                    onPressed: () {
-                      nameController.dispose();
-                      projectController.dispose();
-                      Navigator.pop(context);
-                    },
-                    child: Text('Cancel', style: TextStyle(fontSize: 20.0)),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      String evaluator = nameController.text.isEmpty
-                          ? '<N/A>'
-                          : nameController.text;
-                      String projectName = projectController.text.isEmpty
-                          ? '<N/A>'
-                          : projectController.text;
-
-                      nameController.dispose();
-                      projectController.dispose();
-                      Navigator.pop(context);
-
-                      // Generate PDF
-                      await _generatePDF(evaluator, projectName, currentDate);
-                    },
-                    child: Text('Print', style: TextStyle(fontSize: 20.0)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
+        content: _narrow ? buildNarrowContent() : buildWideContent(),
       ),
     );
   }

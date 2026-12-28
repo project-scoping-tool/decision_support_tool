@@ -108,6 +108,22 @@ class AssessmentViewModel {
     _page.value++;
   }
 
+  /// Resets back to the jurisdiction-selection page (index 0).
+  ///
+  /// [AssessmentApp] is built fresh (a new [PageController], always
+  /// starting at page 0) every time its route is navigated to, but this
+  /// view model is a single long-lived instance (created once in
+  /// `MainApp`) that outlives any one of those widget instances — so
+  /// without this, re-entering the tool after a previous session got past
+  /// page 0 leaves [page] stale at wherever it was left (e.g. Step 3)
+  /// while the freshly-built page view is visibly showing page 0. The
+  /// next [goToNextPage] then increments from that stale index instead of
+  /// from what's actually on screen, landing back on the last-visited
+  /// page instead of Step 1. Called from [AssessmentApp.initState].
+  void resetToStart() {
+    _page.value = 0;
+  }
+
   /// Selects a jurisdiction by index, null if not selected.
   void selectJurisdiction(int? index) {
     _selectedJurisdictionIndex.value = index;
